@@ -141,6 +141,8 @@ tr.vac td{background:var(--warn-soft)}
 @media (max-width:640px){.brand small{display:none} td input[type=number]{width:80px}}
 @media (prefers-reduced-motion:no-preference){button,nav.tabs a{transition:border-color .15s,color .15s}}
 .vs{font-size:11px;color:var(--muted);margin-top:2px;white-space:nowrap}.vs span{opacity:.7;margin-left:1px}.vs.mt{color:#8a6d1f}
+.nlbar{display:flex;gap:8px;max-width:1280px;margin:6px auto 0;padding:0 0 8px}.nlbar input{flex:1;min-width:0;padding:8px 10px;border:1px solid var(--line,#d8d4cc);border-radius:8px;font:inherit}
+.nl-acc{width:100%;border-collapse:collapse;font-size:13px;margin:6px 0}.nl-acc td{padding:5px 6px;border-top:1px solid var(--line,#e6e2da);vertical-align:top}.nl-acc .cob{color:#8a3a1f}.nl-dudas{color:#8a3a1f;margin:4px 0 0 18px}
 </style></head><body>
 <header class="top">
   <div class="wrap">
@@ -165,6 +167,7 @@ tr.vac td{background:var(--warn-soft)}
       <a href="#bitacora">Bitácora</a>
       <a href="#meta" class="tab-adv">Motor TRADE</a>
     </nav>
+    <div class="nlbar" id="nlbar" hidden><input id="nl-txt" placeholder="Pídele un cambio a la plataforma en tus palabras: «sube 10% la meta de Claro», «G47 no existe en Ripley», «Pérez pasa a licencia del 1 al 15»…" autocomplete="off"><button id="nl-go" class="primary">Interpretar</button></div>
   </div>
 </header>
 <div class="wrap"><main id="main"><div class="empty">Cargando…</div></main></div>
@@ -389,6 +392,95 @@ function openApply(){
 }
 function discardDraft(){ store('draft:' + perKey(S.periodo), null); S.work = editable(S.base); render(); toast('Borrador descartado'); }
 
+
+// ---------- Casilla de lenguaje natural (30-11-2026) ----------
+// El texto va a la Edge Function nl-comando, que devuelve acciones de una lista cerrada. Nada se aplica hasta confirmar aquí.
+function nlVisible(){ const b = $('#nlbar'); if (b) b.hidden = !(S.mode === 'live' && !RO()); }
+const NL_CAMPO = {total:'Meta total', base:'Base', medio:'Medio', alto:'Alto'}, NL_PARAM = {gfk:'Factor GfK', semanas:'Semanas', evento:'Evento', alza_medio:'Alza Medio', alza_alto:'Alza Alto', min_sig:'Mínimo Signature', share_def:'Share objetivo por defecto'};
+function nlMetaNueva(f, a){
+  const x = {b: r0(f.meta_base)||0, m: r0(f.meta_medio)||0, a: r0(f.meta_alto)||0}, tot = x.b + x.m + x.a, v = N(a.valor) || 0;
+  const ap = (cur) => a.op === 'set' ? v : a.op === 'sumar' ? cur + v : cur * (1 + v/100);
+  let y;
+  if (a.campo === 'total') { const nt = Math.max(0, ap(tot)), k = tot > 0 ? nt / tot : 0; y = tot > 0 ? {b: x.b*k, m: x.m*k, a: x.a*k} : {b: nt, m: 0, a: 0}; }
+  else { y = Object.assign({}, x); const kk = {base:'b', medio:'m', alto:'a'}[a.campo]; y[kk] = Math.max(0, ap(x[kk])); }
+  y = {b: Math.round(y.b), m: Math.round(y.m), a: Math.round(y.a), tam: N(f.tam) == null ? null : Math.round(N(f.tam)*10)/10};
+  return {x: Object.assign(x, {tam: y.tam}), y};
+}
+function nlPlan(prop){
+  // Convierte las acciones del modelo en cambios concretos (app_aplicar) y eventos de cobertura, con el "antes" leído del estado actual
+  const cambios = [], eventos = [], lineas = [], errs = [], b = S.base, filas = (S.metas && S.metas.filas) || [];
+  const cid = (nombre) => ((b.cuentas || []).find(c => c.nombre.toLowerCase() === String(nombre||'').toLowerCase()) || {}).id;
+  const tramoKey = (m) => Object.keys(b.tramos).find(k => k.toLowerCase() === String(m||'').toLowerCase());
+  const motoKey = (m) => Object.keys(b.moto).find(k => k.toLowerCase() === String(m||'').toLowerCase());
+  for (const a of prop.acciones || []) {
+    try {
+      if (a.tipo === 'meta') {
+        for (const id of a.tienda_ids || []) { const f = filas.find(x => String(x.tienda_id) === String(id)); if (!f || N(f.meta_total) == null) { errs.push(`Tienda ${id}: sin meta en el período`); continue; }
+          const {x, y} = nlMetaNueva(f, a); if (same(x, y)) continue;
+          cambios.push({tabla:'meta_tramos_manual', clave:String(id), antes:x, despues:y}); lineas.push(`${f.cuenta} · ${f.tienda}: ${x.b}/${x.m}/${x.a} → ${y.b}/${y.m}/${y.a} (meta ${x.b+x.m+x.a} → ${y.b+y.m+y.a})`); }
+      } else if (a.tipo === 'portafolio_modelo' || a.tipo === 'portafolio_cuenta') {
+        const k = tramoKey(a.modelo); if (!k) { errs.push(`Modelo ${a.modelo} no está en el portafolio del período`); continue; }
+        const x = b.tramos[k], y = clone(x); y.cuentas = y.cuentas || {};
+        if (a.tipo === 'portafolio_modelo') { if (a.tramo) y.tramo = a.tramo; if (a.sp != null) y.sp = a.sp; if (a.pago != null) y.pago = a.pago; if (a.mide != null) y.mide = a.mide; if (a.vigencia) y.vigencia = a.vigencia; if (y.sp && y.tramo !== 3) y.tramo = 3; }
+        else { const c = cid(a.cuenta); if (!c) { errs.push(`Cuenta ${a.cuenta} no existe`); continue; } if (a.estado === 'quitar') delete y.cuentas[String(c)]; else y.cuentas[String(c)] = {estado: a.estado, motivo: 'instrucción en lenguaje natural'}; }
+        if (same(x, y)) continue;
+        cambios.push({tabla:'tramo_producto_periodo', clave:k, antes:x, despues:y}); lineas.push(`${k}: ${descTramo(x)} → ${descTramo(y)}`);
+      } else if (a.tipo === 'motothings') {
+        const k = motoKey(a.accesorio); if (!k) { errs.push(`Accesorio ${a.accesorio} no está en el período`); continue; }
+        const x = b.moto[k], y = clone(x); y.cuentas = y.cuentas || {};
+        if (a.pago != null) y.pago = a.pago; if (a.mide != null) y.mide = a.mide; if (a.vigencia) y.vigencia = a.vigencia;
+        if (a.cuenta && a.estado) { const c = cid(a.cuenta); if (!c) { errs.push(`Cuenta ${a.cuenta} no existe`); continue; } if (a.estado === 'quitar') delete y.cuentas[String(c)]; else y.cuentas[String(c)] = {estado: a.estado === 'Mide' ? 'Existe' : a.estado, motivo: 'instrucción en lenguaje natural'}; }
+        if (same(x, y)) continue;
+        cambios.push({tabla:'pago_motothings_periodo', clave:k, antes:x, despues:y}); lineas.push(`${k}: ${fCLP(x.pago)} → ${fCLP(y.pago)}${x.mide !== y.mide ? (y.mide ? ' · vuelve a pagar' : ' · deja de pagar') : ''}${!same(x.cuentas, y.cuentas) ? ' · existencia por cuenta' : ''}`);
+      } else if (a.tipo === 'param') {
+        if (!NL_PARAM[a.clave]) { errs.push(`Parámetro ${a.clave} no permitido`); continue; }
+        const x = b.pmeta ? b.pmeta[a.clave] : null, v = a.clave === 'evento' ? (a.valor != null ? String(a.valor) : null) : N(a.valor);
+        cambios.push({tabla:'param_meta_periodo', clave:a.clave, antes:x, despues:v}); lineas.push(`${NL_PARAM[a.clave]}: ${x ?? '—'} → ${v ?? '—'}`);
+      } else if (a.tipo === 'cobertura') {
+        const ev = {tipo: a.evento, persona_id: a.persona_id || null, persona_nombre: a.persona_nombre || null, tienda_origen_id: a.tienda_origen_id || null, tienda_destino_id: a.tienda_destino_id || null, tienda_destino2_id: a.tienda_destino2_id || null,
+          modalidad_nueva: a.modalidad || (a.tienda_destino2_id ? 'Ruta' : null), jornada_nueva: a.jornada || null, fecha_efecto: a.fecha || S.metas.fecha_ref_cobertura || hoyISO(), fecha_fin_efecto: a.fecha_fin || null, supervisor_id: a.supervisor_id || null, documento_ref: 'instrucción en lenguaje natural'};
+        if (!EV_LBL[ev.tipo]) { errs.push(`Evento ${ev.tipo} no permitido`); continue; }
+        if (!ev.persona_id && !ev.persona_nombre) { errs.push(`${a.descripcion}: falta la persona`); continue; }
+        if (['alta','traslado','cambio_modalidad'].includes(ev.tipo) && !ev.tienda_destino_id) { errs.push(`${a.descripcion}: falta la tienda`); continue; }
+        if (ev.tipo === 'cambio_modalidad' && !ev.modalidad_nueva) { errs.push(`${a.descripcion}: falta Fijo o Ruta`); continue; }
+        if (ev.tipo === 'cambio_jornada' && !ev.jornada_nueva) { errs.push(`${a.descripcion}: falta la jornada`); continue; }
+        eventos.push(ev); lineas.push(`Cobertura · ${EV_LBL[ev.tipo]}: ${a.descripcion} (desde ${fDate(ev.fecha_efecto)}${ev.fecha_fin_efecto ? ' hasta ' + fDate(ev.fecha_fin_efecto) : ''})`);
+      } else errs.push(`Acción ${a.tipo} no permitida`);
+    } catch (e) { errs.push(`${a.descripcion}: ${errMsg(e)}`); }
+  }
+  return {cambios, eventos, lineas, errs};
+}
+async function nlInterpretar(){
+  const txt = ($('#nl-txt').value || '').trim(); if (txt.length < 4) return;
+  if (!S.metas) { toast('Abre primero la pestaña Metas para cargar el período'); return; }
+  if (changes().length) { toast('Tienes cambios pendientes en el borrador: aplícalos o descártalos antes de usar la casilla'); return; }
+  const btn = $('#nl-go'); btn.disabled = true; btn.textContent = 'Interpretando…';
+  let prop;
+  try { const { data, error } = await sb.functions.invoke('nl-comando', {body: {texto: txt, anio: S.periodo.anio, periodo: S.periodo.nombre}}); if (error) throw error; if (data && data.error) throw new Error(data.error); prop = data; }
+  catch (e) { btn.disabled = false; btn.textContent = 'Interpretar'; toast('No se pudo interpretar: ' + errMsg(e)); return; }
+  btn.disabled = false; btn.textContent = 'Interpretar';
+  const plan = nlPlan(prop), n = plan.cambios.length + plan.eventos.length;
+  const extra = `<p style="margin:0"><b>Entendí:</b> ${esc(prop.resumen || '')}</p>
+    ${plan.lineas.length ? `<table class="nl-acc"><tbody>${plan.lineas.map(l => `<tr><td class="${/^Cobertura/.test(l) ? 'cob' : ''}">${esc(l)}</td></tr>`).join('')}</tbody></table>` : '<p class="muted">No hay cambios que aplicar.</p>'}
+    ${(prop.dudas || []).length || plan.errs.length ? `<ul class="nl-dudas">${[...(prop.dudas||[]), ...plan.errs].map(d => `<li>${esc(d)}</li>`).join('')}</ul>` : ''}
+    ${plan.eventos.length ? '<p class="hint" style="margin:4px 0 0">Los eventos de cobertura se crean aprobados y se aplican de inmediato (cierran y abren filas de planificación).</p>' : ''}`;
+  openModal({title: n ? `Aplicar ${n} cambio${n===1?'':'s'} desde tu instrucción` : 'Sin cambios que aplicar', intro: n ? 'Revisa la interpretación. Se escribe en TRADE con tu instrucción como motivo.' : '', extra, confirmLbl: n ? 'Aplicar en TRADE' : 'Cerrar',
+    onConfirm: async () => {
+      if (!n) { try { await rpc('nl_registrar', {p_anio: S.periodo.anio, p_periodo: S.periodo.nombre, p_texto: txt, p_interpretacion: prop, p_estado: 'descartada'}); } catch(e) {} return; }
+      const motivo = 'Instrucción: «' + txt.slice(0, 300) + '»', res = {cambios: 0, eventos: []};
+      try {
+        if (plan.cambios.length) { await rpc('app_aplicar', {p_anio: S.periodo.anio, p_periodo: S.periodo.nombre, p_cambios: plan.cambios.map(c => ({tabla: c.tabla, clave: String(c.clave), antes: c.antes ?? null, despues: c.despues ?? null})), p_motivo: motivo}); res.cambios = plan.cambios.length; }
+        for (const ev of plan.eventos) {
+          if (!ev.persona_id && ev.persona_nombre) { const r = await rpc('cob_persona_crear', {p: {nombre: ev.persona_nombre, rol: 'Promotor', motivo}}); ev.persona_id = r.id; }
+          const body = Object.assign({}, ev, {motivo}); delete body.persona_nombre; for (const k of Object.keys(body)) if (body[k] === '' || body[k] === undefined) body[k] = null;
+          const e = await rpc('cob_evento_manual', {p_evento: body, p_aprobar: true});
+          const r = await rpc('cob_aplicar_eventos', {p_evento_ids: [e.id], p_fecha_efecto: null}); res.eventos.push({id: e.id, detalle: r.detalle});
+        }
+        try { await rpc('nl_registrar', {p_anio: S.periodo.anio, p_periodo: S.periodo.nombre, p_texto: txt, p_interpretacion: prop, p_estado: 'aplicada', p_resultado: res}); } catch(e) {}
+      } catch (e) { try { await rpc('nl_registrar', {p_anio: S.periodo.anio, p_periodo: S.periodo.nombre, p_texto: txt, p_interpretacion: prop, p_estado: 'error', p_resultado: {error: errMsg(e), parcial: res}}); } catch(e2) {} throw e; }
+      $('#nl-txt').value = ''; store('draft:' + perKey(S.periodo), null); toast(`Aplicado: ${res.cambios} cambio(s) y ${res.eventos.length} evento(s) de cobertura`); S.cob.loaded = false; await loadAll(false);
+    }});
+}
 // ---------- acciones ----------
 function actCrearParams(desde){
   const A = {p_anio: S.periodo.anio, p_periodo: S.periodo.nombre};
@@ -1074,6 +1166,7 @@ function bindCobertura(){
 // ---------- render ----------
 function render(){ renderHeader(); renderTabs(); renderMain(); }
 function renderHeader(){
+  nlVisible();
   const sel = $('#sel-periodo');
   if (S.periodos.length) { sel.innerHTML = S.periodos.map(p => `<option value="${esc(perKey(p))}" ${perKey(p)===perKey(S.periodo)?'selected':''}>${esc(perLbl(p))}${p.n_sem ? ' · ' + p.n_sem + ' sem' : ''}</option>`).join(''); sel.disabled = S.mode !== 'live' || S.busy; }
   const ci = $('#ciclo'); if (ci) { ci.textContent = cicloTxt(S.periodo); ci.title = cicloTitle(S.periodo); }
@@ -1576,6 +1669,7 @@ function bind(tab){
   if (tab === 'cobertura') bindCobertura();
   if (tab === 'checklist') { const br = $('#b-recheck'); if (br) br.onclick = async () => { S.busy = true; renderHeader(); await loadCheck(); S.busy = false; render(); }; }
 }
+$('#nl-go').addEventListener('click', nlInterpretar); $('#nl-txt').addEventListener('keydown', (e) => { if (e.key === 'Enter') nlInterpretar(); });
 $('#sel-periodo').addEventListener('change', (e) => { const [a, n] = e.target.value.split('|'); S.periodo = {anio: +a, nombre: n}; S.cob.loaded = false; S.cob.estado = null; S.cob.sel = {}; store('periodo', S.periodo); S.compPeriodo = null; S.metas = null; S.check = null; S.importPrev = null; S.importAviso = null; S.tamAviso = null; loadAll(true); });
 window.addEventListener('hashchange', () => { renderTabs(); renderMain(); });
 
