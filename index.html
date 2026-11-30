@@ -456,7 +456,7 @@ async function nlInterpretar(){
   if (changes().length) { toast('Tienes cambios pendientes en el borrador: aplícalos o descártalos antes de usar la casilla'); return; }
   const btn = $('#nl-go'); btn.disabled = true; btn.textContent = 'Interpretando…';
   let prop;
-  try { const { data, error } = await sb.functions.invoke('nl-comando', {body: {texto: txt, anio: S.periodo.anio, periodo: S.periodo.nombre}}); if (error) throw error; if (data && data.error) throw new Error(data.error); prop = data; }
+  try { const { data, error } = await sb.functions.invoke('nl-comando', {body: {texto: txt, anio: S.periodo.anio, periodo: S.periodo.nombre}}); if (error) { let det = ''; try { det = (await error.context.json()).error || ''; } catch(e2) {} throw new Error(det || error.message); } if (data && data.error) throw new Error(data.error); prop = data; }
   catch (e) { btn.disabled = false; btn.textContent = 'Interpretar'; toast('No se pudo interpretar: ' + errMsg(e)); return; }
   btn.disabled = false; btn.textContent = 'Interpretar';
   const plan = nlPlan(prop), n = plan.cambios.length + plan.eventos.length;
