@@ -270,6 +270,8 @@ function normBase(d){
     motoStock: Object.fromEntries(arr(d.stock && d.stock.moto).map(r => [r.cuenta_id + '|' + r.accesorio, r])),
     otros: arr(d.stock && d.stock.otros),
     metas_periodos: arr(d.metas_periodos),
+    tiendasPeriodo: arr(d.tiendas_periodo),
+    tramosTienda: Object.fromEntries(arr(d.tramos_tienda).map(e => [e.modelo_nombre + '|' + e.tienda_id, {estado: e.estado, motivo: e.motivo || '', tienda: e.tienda, id_local: e.id_local, cuenta_id: String(e.cuenta_id)}])),
     ovr_meta: {}, ovr_tam: {},
   };
   for (const e of arr(d.tramos_cuenta)) if (base.tramos[e.modelo_nombre]) base.tramos[e.modelo_nombre].cuentas[String(e.cuenta_id)] = {estado: e.estado, motivo: e.motivo || ''};
@@ -277,7 +279,7 @@ function normBase(d){
   return base;
 }
 function editable(b){
-  return {params: clone(b.params), pmeta: clone(b.pmeta), tramos: clone(b.tramos), moto: clone(b.moto),
+  return {params: clone(b.params), pmeta: clone(b.pmeta), tramos: clone(b.tramos), moto: clone(b.moto), tramosTienda: clone(b.tramosTienda || {}),
     stc: Object.fromEntries(Object.entries(b.stc).map(([k,v]) => [k, {b:v.b, m:v.m, a:v.a}])),
     rango: Object.fromEntries(Object.entries(b.rango).map(([k,v]) => [k, {min:v.min, max:v.max, motivo:v.motivo}])),
     regla: clone(b.regla), semana: Object.fromEntries(Object.entries(b.semanas).filter(([k,v]) => v.fuente).map(([k,v]) => [k, v.semana])), ovr_meta: clone(b.ovr_meta || {}), ovr_tam: clone(b.ovr_tam || {}), mt: {}};
@@ -335,6 +337,7 @@ function changes(){
   if (b.params && w.params) for (const [k, lbl, kind] of PARAM_FIELDS) if (!same(b.params[k], w.params[k])) out.push({tabla:'param_variable_periodo', clave:k, txt:`${lbl}: ${fmtField(kind,b.params[k])} → ${fmtField(kind,w.params[k])}`, antes:b.params[k], despues:w.params[k]});
   if (b.pmeta && w.pmeta) for (const [k, lbl, kind] of PMETA_FIELDS) if (!same(b.pmeta[k], w.pmeta[k])) out.push({tabla:'param_meta_periodo', clave:k, txt:`${lbl}: ${fmtField(kind,b.pmeta[k])} → ${fmtField(kind,w.pmeta[k])}`, antes:b.pmeta[k], despues:w.pmeta[k]});
   for (const m of new Set([...Object.keys(b.tramos), ...Object.keys(w.tramos)])) { const x = b.tramos[m] || null, y = w.tramos[m] || null; if (!same(x, y)) out.push({tabla:'tramo_producto_periodo', clave:m, txt: !y ? `Quitar modelo ${m}` : !x ? `Agregar modelo ${m}: ${descTramo(y)}` : `${m}: ${descTramo(x)} → ${descTramo(y)}`, antes:x, despues:y}); }
+  for (const k of new Set([...Object.keys(b.tramosTienda || {}), ...Object.keys(w.tramosTienda || {})])) { const x = (b.tramosTienda||{})[k] || null, y = (w.tramosTienda||{})[k] || null; const sx = x ? {estado:x.estado, motivo:x.motivo||''} : null, sy = y ? {estado:y.estado, motivo:y.motivo||''} : null; if (!same(sx, sy)) { const [m, tid] = k.split('|'), tn = (y||x||{}).tienda || tid; out.push({tabla:'tramo_producto_tienda_periodo', clave:k, txt: !sy ? `${m} en ${tn}: quitar excepción por tienda` : `${m} en ${tn}: ${sx ? sx.estado + ' → ' : ''}${sy.estado} (excepción por tienda)`, antes:sx, despues:sy}); } }
   for (const a of new Set([...Object.keys(b.moto), ...Object.keys(w.moto)])) { const x = b.moto[a] || null, y = w.moto[a] || null; if (!same(x, y)) out.push({tabla:'pago_motothings_periodo', clave:a, txt: !y ? `Quitar accesorio ${a}` : !x ? `Agregar accesorio ${a}: ${fCLP(y.pago)}` : `${a}: ${[x.pago!==y.pago ? fCLP(x.pago)+' → '+fCLP(y.pago) : '', x.precio!==y.precio ? 'lista '+fCLP(y.precio) : '', x.vigencia!==y.vigencia ? y.vigencia : '', x.mide!==y.mide ? (y.mide ? 'vuelve a pagar' : 'deja de pagar') : '', x.match!==y.match ? 'nombre de mercado '+y.match : '', !same(x.cuentas, y.cuentas) ? 'existencia por cuenta' : '', x.nota!==y.nota ? 'nota' : ''].filter(Boolean).join(' · ')}`, antes:x, despues:y}); }
   for (const id of Object.keys(w.stc)) { const x = b.stc[id] ? {b:b.stc[id].b, m:b.stc[id].m, a:b.stc[id].a} : null, y = w.stc[id]; if (!same(x, y)) out.push({tabla:'share_tramo_cuenta', clave:id, txt:`Reparto fijo ${cname(id)}: ${x ? fP(x.b)+' / '+fP(x.m)+' / '+fP(x.a) : '—'} → ${fP(y.b)} / ${fP(y.m)} / ${fP(y.a)}`, antes:x, despues:y}); }
   for (const id of Object.keys(w.rango)) { const r = b.rango[id]; const x = r && (r.min!=null||r.max!=null||r.motivo) ? {min:r.min, max:r.max, motivo:r.motivo} : null, y = w.rango[id]; const yv = y && (y.min != null || y.max != null || y.motivo) ? y : null; if (!same(x, yv)) out.push({tabla:'share_rango_cuenta', clave:id, txt:`Rango share ${cname(id)}: ${x ? fP(x.min)+'–'+fP(x.max) : 'sin rango'} → ${yv ? fP(yv.min)+'–'+fP(yv.max) : 'sin rango'}`, antes:x, despues:yv}); }
@@ -1296,8 +1299,27 @@ function panelCatalogo(cid){
     <div class="statgrid"><div class="stat"><b>${nEx} <span class="muted" style="font-weight:400">/ ${rows.length}</span></b><span>modelos existen en ${esc(nombre)} · ${nMide} miden</span></div><div class="stat"><b>${fN(totEx)}</b><span>u en tiendas con promotor (${fW(usada)})</span></div><div class="stat"><b>${totEx ? fP(totMide/totEx) : '—'}</b><span>del stock mide · ${fN(totMide)} u</span></div><div class="stat"><b>${totEx ? fP(totNo/totEx) : '—'}</b><span>stock fuera de meta · ${fN(totNo)} u</span></div>${totIgn ? `<div class="stat"><b>${fN(totIgn)}</b><span>u en modelos que no existen aquí (se ignoran)</span></div>` : ''}${porTramo}</div>
     <p class="hint">El flujo por cuenta: <b>1</b> qué modelos <b>existen</b> en ${esc(nombre)} (se sugiere solo con el stock y la venta de 4 semanas del maestro oficial, o con la venta y disponibilidad de MotoTalk, en tiendas con promotor; se puede corregir) → <b>2</b> ciclo de vida → <b>3</b> si <b>mide</b> aquí: hereda la regla nacional, salvo excepción para esta cuenta → <b>4</b> tramo (Base solo Gate; Medio y Alto también a su tramo) → <b>5</b> Super Premium y pago por unidad. Ciclo de vida, tramo y Super Premium son <b>nacionales</b>: cambiarlos aquí los cambia para todas las cuentas. Lo que no existe no cuenta para nada y su stock se ignora; lo que existe y no mide alimenta el ajuste por stock fuera de meta. <b>WOI</b> = stock ÷ venta semanal promedio.</p>
     <div class="tbl tall"><table><thead><tr><th>Modelo</th><th><span class="step">1</span>Existe</th><th class="num" title="Stock en tiendas con promotor">Stock</th><th class="num" title="% del stock que existe en la cuenta">%</th><th class="num" title="Tiendas con stock">Tdas.</th><th class="num" title="Venta de 4 semanas">Venta 4s</th><th class="num" title="MotoTalk: venta 28 días · tiendas con disponibilidad en 14 días (tiendas con promotor)">MotoTalk</th><th class="num" title="Semanas de inventario">WOI</th><th><span class="step">2</span>Ciclo <span class="muted">nac.</span></th><th><span class="step">3</span>Mide en ${esc(nombre)}</th><th><span class="step">4</span>Tramo <span class="muted">nac.</span></th><th><span class="step">5</span>SP</th><th class="num">Pago SP</th></tr></thead><tbody>${body || '<tr><td colspan="13" class="empty">Sin modelos.</td></tr>'}</tbody></table></div>
+    ${panelExcTienda(cid)}
     ${otros.length ? `<details class="group" open><summary><b>Con stock o venta en ${esc(nombre)} y fuera del portafolio nacional</b><span class="muted">${otros.length}</span></summary><div class="tbl"><table><thead><tr><th>Producto (nombre de mercado)</th><th class="num">Stock c/prom.</th><th class="num">Venta 4 sem.</th><th class="num">Stock cadena</th><th></th></tr></thead><tbody>${otrosRows}</tbody></table></div></details>` : ''}
   </section>`;
+}
+// Excepciones por tienda (03-12-2026): tercer nivel nacional → cuenta → tienda. Pesan en las cartas y en el estado efectivo del modelo en esa tienda.
+function panelExcTienda(cid){
+  const b = S.base, w = S.work, ro = RO(), tiendas = (b.tiendasPeriodo || []).filter(t => String(t.cuenta_id) === String(cid) && t.tipo === 'con_promotor');
+  const ex = Object.entries(w.tramosTienda || {}).filter(([k, v]) => v && String(v.cuenta_id) === String(cid)).sort((a, c) => a[0].localeCompare(c[0]));
+  const modelos = Object.keys(w.tramos).filter(k => w.tramos[k]).sort();
+  const rows = ex.map(([k, v]) => { const [m, tid] = k.split('|'); const base = (b.tramosTienda||{})[k];
+    return `<tr class="${!base || base.estado !== v.estado ? 'changed' : ''}"><td><b>${esc(m)}</b></td><td>${esc(v.tienda || tid)} <span class="muted">${esc(v.id_local || '')}</span></td>
+      <td><select data-exct="${esc(k)}" ${ro?'disabled':''}>${['Mide','No mide','No existe'].map(e => `<option ${v.estado===e?'selected':''}>${e}</option>`).join('')}</select></td>
+      <td class="muted">${esc(v.motivo || '')}</td><td>${ro ? '' : `<button class="link" data-del-exct="${esc(k)}">Quitar</button>`}</td></tr>`; }).join('');
+  const add = ro ? '' : `<div class="addrow" style="margin-top:8px;flex-wrap:wrap;align-items:flex-end">
+    <div class="f"><label class="lbl" for="exct-m">Modelo</label><select id="exct-m">${modelos.map(m => `<option>${esc(m)}</option>`).join('')}</select></div>
+    <div class="f"><label class="lbl" for="exct-t">Tienda</label><select id="exct-t">${tiendas.map(t => `<option value="${t.id}">${esc(t.nombre)} · ${esc(t.id_local)}</option>`).join('')}</select></div>
+    <div class="f"><label class="lbl" for="exct-e">Estado en esa tienda</label><select id="exct-e"><option>Mide</option><option>No mide</option><option>No existe</option></select></div>
+    <button id="exct-add" ${tiendas.length ? '' : 'disabled'}>Agregar excepción</button></div>`;
+  return `<details class="group" ${ex.length ? 'open' : ''}><summary><b>Excepciones por tienda en ${esc(cname(cid))}</b><span class="muted">${ex.length}</span></summary>
+    <p class="hint">Manda sobre la cuenta y lo nacional solo en esa tienda: sirve para un modelo que existe en pocas tiendas (ej. Razr 70 Ultra, Fold y Signature solo en 3 tiendas de Ripley). Lo usan las cartas y la casilla de instrucciones.</p>
+    <div class="tbl"><table><thead><tr><th>Modelo</th><th>Tienda</th><th>Estado</th><th>Motivo</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">Sin excepciones por tienda.</td></tr>'}</tbody></table></div>${add}</details>`;
 }
 function addModeloForm(){
   if (!S.nuevoAbierto) return '';
@@ -1615,6 +1637,9 @@ function bind(tab){
       if (f === 'tramo') { t.tramo = +el.value; if (t.tramo !== 3) { t.sp = false; t.pago = null; } } else if (f === 'sp') { t.sp = el.checked; t.pago = t.sp ? (t.pago ?? 20000) : null; } else if (f === 'pago') t.pago = el.value === '' ? null : +el.value; else if (f === 'mide') { t.mide = el.checked; if (!t.mide) { t.sp = false; t.pago = null; } } else t[f] = el.value; changed(); });
     on('[data-semana]', 'change', (e) => { const id = e.target.dataset.semana, v = +e.target.value, s = S.base.semanas[id]; if (v === s.sugerida && !s.fuente) delete S.work.semana[id]; else S.work.semana[id] = v; changed(); });
     on('[data-cell]', 'click', (e) => { const [k, cid] = e.currentTarget.dataset.cell.split('|'); const t = S.work.tramos[k]; t.cuentas = t.cuentas || {}; if (t.cuentas[cid]) delete t.cuentas[cid]; else t.cuentas[cid] = {estado: t.mide ? 'No mide' : 'Mide', motivo: ''}; changed(); });
+    on('[data-exct]', 'change', (e) => { const k = e.target.dataset.exct; S.work.tramosTienda[k].estado = e.target.value; changed(); });
+    on('[data-del-exct]', 'click', (e) => { const k = e.target.dataset.delExct; if ((S.base.tramosTienda||{})[k]) S.work.tramosTienda[k] = null; else delete S.work.tramosTienda[k]; changed(); });
+    on('#exct-add', 'click', () => { const m = $('#exct-m').value, tid = $('#exct-t').value, est = $('#exct-e').value; if (!m || !tid) return; const t = (S.base.tiendasPeriodo||[]).find(x => String(x.id) === String(tid)); S.work.tramosTienda = S.work.tramosTienda || {}; S.work.tramosTienda[m + '|' + tid] = {estado: est, motivo: '', tienda: t ? t.nombre : tid, id_local: t ? t.id_local : '', cuenta_id: String(t ? t.cuenta_id : S.cuentaCat)}; changed(); });
     on('[data-add-exc]', 'change', (e) => { const k = e.target.dataset.addExc, id = e.target.value; if (!id) return; const t = S.work.tramos[k]; t.cuentas = t.cuentas || {}; t.cuentas[id] = {estado: t.mide ? 'No mide' : 'Mide', motivo: ''}; changed(); });
     on('[data-exc]', 'change', (e) => { const [k, id] = e.target.dataset.exc.split('|'); S.work.tramos[k].cuentas[id].estado = e.target.value; changed(); });
     on('[data-del-exc]', 'click', (e) => { const [k, id] = e.target.dataset.delExc.split('|'); delete S.work.tramos[k].cuentas[id]; changed(); });
