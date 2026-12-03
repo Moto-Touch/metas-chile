@@ -162,6 +162,7 @@ tr.vac td{background:var(--warn-soft)}
       <a href="#variable">Variable</a>
       <a href="#metas">Metas</a>
       <a href="#cobertura">Cobertura</a>
+      <a href="#cartas">Cartas</a>
       <a href="#maestros">Maestros</a>
       <a href="#checklist">Checklist</a>
       <a href="#bitacora">Bitácora</a>
@@ -180,7 +181,7 @@ tr.vac td{background:var(--warn-soft)}
 const SUPA_URL = 'https://noskbefdrtayhwydlbfx.supabase.co';
 const SUPA_KEY = 'sb_publishable_5aLhvx4RAy5yqmRuLz4-zg_ZfuEppFV';
 const sb = window.supabase.createClient(SUPA_URL, SUPA_KEY);
-const TABS = ['portafolio','meta','variable','metas','cobertura','maestros','checklist','bitacora'];
+const TABS = ['portafolio','meta','variable','metas','cobertura','cartas','maestros','checklist','bitacora'];
 const TRAMO_LBL = {1:'Base',2:'Medio',3:'Alto'};
 
 const S = {
@@ -285,6 +286,7 @@ function editable(b){
     regla: clone(b.regla), semana: Object.fromEntries(Object.entries(b.semanas).filter(([k,v]) => v.fuente).map(([k,v]) => [k, v.semana])), ovr_meta: clone(b.ovr_meta || {}), ovr_tam: clone(b.ovr_tam || {}), mt: {}};
 }
 async function loadAll(keepDraft){
+  if (S.car) { S.car.loaded = false; S.car.data = null; }
   S.busy = true; S.loadError = null; renderHeader();
   try {
     const [d, mm] = await Promise.all([rpc('app_estado', {p_anio: S.periodo.anio, p_periodo: S.periodo.nombre}), rpc('mst_motothings').catch(() => [])]);
@@ -484,6 +486,233 @@ async function nlInterpretar(){
       $('#nl-txt').value = ''; store('draft:' + perKey(S.periodo), null); toast(`Aplicado: ${res.cambios} cambio(s) y ${res.eventos.length} evento(s) de cobertura`); S.cob.loaded = false; await loadAll(false);
     }});
 }
+// ---------- Cartas (03-12-2026) ----------
+// Datos desde carta_datos (TRADE); HTML con la plantilla MotoAgentes; PDF en el navegador (html2pdf) y zip por cuenta (JSZip).
+// Cada emisión queda en carta_emitida con una huella del contenido: si la meta, la cobertura o el portafolio cambian, la carta aparece "desactualizada".
+S.car = S.car || {loaded: false, loading: false, error: null, data: null, sel: {}, cuenta: '', busy: false};
+const CAR_OPER = new Set(['Entel', 'Movistar', 'Claro', 'WOM']);
+const carD = (s) => { if (!s) return ''; const [y, m, d] = String(s).slice(0,10).split('-'); return `${d}-${m}`; };
+const carP = (v) => N(v) == null ? '—' : Math.round(+v * 100) + '%';
+async function loadCartas(){
+  const C = S.car; C.loading = true; C.error = null;
+  try { C.data = await rpc('carta_datos', {p_anio: S.periodo.anio, p_periodo: S.periodo.nombre}); C.loaded = true; }
+  catch (e) { C.error = errMsg(e); }
+  finally { C.loading = false; if (curTab() === 'cartas') renderMain(); }
+}
+function carHash(s){ let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+function carCargo(p){ return p.cargo_bono || (p.jornada === 'PT 30' ? 'Captador Part 30' : p.jornada === 'PT 20' ? 'Captador Part 20' : null); }
+function carHuella(p, D){
+  const t = (p.tiendas || []).map(x => [x.id_local, x.tipo_cobertura, x.b, x.mm, x.a, (x.modelos||[]).map(m => m.m + ':' + m.estado + ':' + (m.sp ? m.pago : '')).join(','), (x.motothings||[]).map(m => m.a + ':' + m.pago).join(','), x.supervisor]);
+  return carHash(JSON.stringify([p.nombre, carCargo(p), p.licencia, t, D.variable, D.pool, D.periodo.ini, D.periodo.fin]));
+}
+function carEstado(p, D){
+  if (!p.tiendas || !p.tiendas.length) return {k: 'sin_tienda', lbl: 'sin tienda'};
+  if (p.tiendas.some(x => N(x.tot) == null)) return {k: 'sin_meta', lbl: 'tienda sin meta'};
+  if (!carCargo(p) || !D.pool[carCargo(p)]) return {k: 'sin_cargo', lbl: 'sin cargo de bono'};
+  if (!p.ultima_carta) return {k: 'sin_carta', lbl: 'sin carta'};
+  return p.ultima_carta.huella === carHuella(p, D) ? {k: 'vigente', lbl: 'vigente'} : {k: 'desactualizada', lbl: 'desactualizada'};
+}
+function carArchivo(p, D){
+  // el ciclo parte a veces en el mes anterior (30-nov para Diciembre): se usa el nombre del período
+  const rut = p.rut ? String(p.rut).replace(/[^0-9kK]/g, '').toUpperCase() : 'SINRUT' + p.persona_id;
+  return `ENTREGA METAS ${S.periodo.nombre.toUpperCase()}-${rut}${p.ficha ? '-' + p.ficha : ''}.pdf`;
+}
+function carCss(){ return `
+:root{--fg:#13202e;--muted:#6b7886;--line:#dfe4ea;--rule:#13202e;--accent:#0b3d91;--gold:#8a6400;--gold-soft:#fbf5e4;--display:"Archivo",system-ui,Arial,sans-serif;--body:"Source Sans 3",system-ui,Arial,sans-serif}
+*{box-sizing:border-box}body{margin:0;background:#fff;color:var(--fg);font-family:var(--body);font-size:13px;line-height:1.4}
+.page{width:794px;min-height:1123px;padding:34px 38px;display:grid;gap:18px;align-content:start;page-break-after:always;background:#fff}
+.page:last-child{page-break-after:auto}
+h1,h2,h3{font-family:var(--display);margin:0}
+.k{font-family:var(--display);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);font-weight:700}
+.hdr{display:flex;justify-content:space-between;gap:16px;align-items:flex-end;border-bottom:2px solid var(--rule);padding-bottom:12px}
+.brand{font-family:var(--display);font-weight:800;font-size:24px;letter-spacing:-.01em;line-height:1.1}
+.brand small{display:block;font-weight:500;font-size:11px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-top:2px}
+.ciclo{text-align:right;font-size:12px;color:var(--muted)}.ciclo b{display:block;color:var(--fg);font-family:var(--display);font-size:15px}
+.who{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 18px}.who span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}.who b{font-size:14px}
+.lic{background:#fff4e5;border:1px solid #f0c27a;padding:8px 10px;font-size:12.5px}
+.g{display:grid;grid-template-columns:1fr 1fr 1.15fr;column-gap:28px}.g>div{min-width:0}
+.num{font-family:var(--display);font-size:44px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;margin-top:6px}.num small{font-size:14px;font-weight:600;color:var(--muted);margin-left:2px}
+.money{font-family:var(--display);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:6px}.money small{font-weight:500;color:var(--muted);font-size:12px}
+.hint{font-size:12px;color:var(--muted);margin-top:4px}
+.gate{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline;gap:8px}.gate span{font-size:12px}.gate b{font-family:var(--display);font-size:22px;font-variant-numeric:tabular-nums}
+.models{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}.models .k{color:var(--muted)}.models ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:1px;font-size:13px}.models li{display:flex;justify-content:space-between;gap:8px}.models li i{font-style:normal;color:var(--gold);font-size:12px;font-variant-numeric:tabular-nums}
+.poolnote{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}.poolnote b{color:var(--fg);font-variant-numeric:tabular-nums}
+.direct{background:var(--gold-soft);padding:14px 16px;display:grid;gap:10px}.direct .k{color:var(--gold)}.direct .lead{font-size:13px}.direct .grid{display:grid;grid-template-columns:1fr 1.1fr;gap:10px 28px}
+.tarifa{display:grid;gap:2px;align-content:start}.tarifa .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:2px 0}.tarifa .row b{font-family:var(--display);font-size:16px;font-variant-numeric:tabular-nums}.tarifa .row.sm b{font-size:13.5px}.tarifa .cap{font-size:11px;color:var(--muted);margin-bottom:2px}
+.no{font-size:12px;color:var(--muted)}.no b{color:var(--fg)}
+.sign{display:flex;justify-content:space-between;gap:30px;margin-top:6px}.sign div{flex:1;min-width:180px;border-top:1px solid var(--fg);padding-top:4px;font-size:11px;color:var(--muted)}
+.foot{font-size:10.5px;color:var(--muted);display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:8px}
+h2{font-family:var(--display);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}
+.formula{font-family:var(--display);font-weight:700;font-size:17px;text-align:center;padding:14px 10px;border-top:2px solid var(--rule);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:center;gap:6px 12px;align-items:center}.formula .op{color:var(--muted);font-weight:500}.formula .d{color:var(--gold)}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}.step h3{font-size:14px;margin:2px 0 4px}.step p{margin:0;font-size:12.5px}
+table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border-bottom:1px solid var(--rule);padding:4px 6px;font-weight:600}td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px 28px}.rules{font-size:12.5px;display:grid;gap:4px;margin:0;padding-left:16px}.pgnum{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+`; }
+function carHoja1(p, t, idx, total, D){
+  const e = esc, b = r0(t.b) || 0, m = r0(t.mm) || 0, a = r0(t.a) || 0, tot = b + m + a, V = D.variable || {}, gatePct = N(V.gate) ?? 0.7, techo = N(V.techo) ?? 1.2, piso = N(V.piso) ?? 0.75, r90 = N(V.regla90) ?? 0.9;
+  const cargo = carCargo(p), pool = N(D.pool[cargo]) || 0, pm = a > 0 ? pool * (N(V.peso_medio) ?? 0.5) : pool, pa = a > 0 ? pool * (N(V.peso_alto) ?? 0.5) : 0;
+  const gate = Math.ceil(tot * gatePct), baseMin = Math.max(gate - m - a, 0);
+  const mods = t.modelos || [], mide = (tr) => mods.filter(x => x.tramo === tr && x.estado === 'Mide');
+  const li = (x) => `<li>${e(x.m)}${x.sp && x.pago ? ` <i>+ ${fCLP(x.pago)}</i>` : ''}</li>`;
+  const lista = (tr) => { const xs = mide(tr); return xs.length ? `<ul>${xs.map(li).join('')}</ul>` : '<ul><li style="color:var(--muted)">sin modelos vigentes</li></ul>'; };
+  const noMide = mods.filter(x => x.estado === 'No mide').map(x => x.m), noExiste = mods.filter(x => x.estado === 'No existe').map(x => x.m);
+  const sem = (D.periodo.semanas || []).map(s => `S${s.s} ${carD(s.i)}–${carD(s.f)}`).join(' · ');
+  const alto = a > 0
+    ? `<div class="k">Tramo Alto</div><div class="num">${a}<small>u</small></div><div class="money">${fCLP(pa)} <small>al 100% · ≈ ${fCLP(pa / a)} por unidad</small></div><div class="hint">Sobrecumplirlo paga siempre, hasta ${carP(techo)}.</div>`
+    : `<div class="k">Tramo Alto</div><div class="num">—</div><div class="money"><small>sin meta este ciclo</small></div><div class="hint">El pool completo va al tramo Medio. Los Super Premium igual pagan por unidad.</div>`;
+  const medio = m > 0
+    ? `<div class="k">Tramo Medio</div><div class="num">${m}<small>u</small></div><div class="money">${fCLP(pm)} <small>al 100% · ≈ ${fCLP(pm / m)} por unidad</small></div><div class="hint">${a > 0 ? `Sobre 100% paga solo si Alto llega al ${carP(r90)}.` : 'Sin meta de Alto, el pool completo se paga por este tramo.'}</div>`
+    : `<div class="k">Tramo Medio</div><div class="num">—</div><div class="money"><small>sin meta este ciclo</small></div><div class="hint">Revisar: tienda sin meta de Medio ni Alto.</div>`;
+  const moto = (t.motothings || []);
+  const motoBox = moto.length ? `<div class="tarifa"><div class="cap">Motothings · pago por accesorio vendido</div>${moto.map(x => `<div class="row sm"><span>${e(x.a)}</span><b>${fCLP(x.pago)}</b></div>`).join('')}</div>` : `<div class="tarifa"><div class="cap">Motothings</div><div class="row sm"><span class="hint">No aplica en ${e(t.cuenta)}.</span></div></div>`;
+  const spList = mods.filter(x => x.sp && x.estado === 'Mide');
+  const lic = p.licencia ? `<div class="lic"><b>Licencia médica</b> ${p.licencia.abierta ? 'vigente' : 'hasta el ' + fD(p.licencia.hasta)}. La meta rige desde el retorno; el cierre prorratea según los días trabajados.</div>` : '';
+  return `<section class="page">
+  <div class="hdr"><div class="brand">MotoAgentes <small>Carta de meta · Motorola Chile</small></div>
+    <div class="ciclo">Ciclo ${e(S.periodo.nombre)} ${S.periodo.anio} · ${D.periodo.n_sem} semanas, lunes a domingo<b>${fD(D.periodo.ini)} → ${fD(D.periodo.fin)}</b>${e(sem)}</div></div>
+  <div class="who"><div><span>Promotor</span><b>${e(p.nombre)}</b></div><div><span>Tienda</span><b>${e(t.nombre)}</b></div><div><span>Cuenta</span><b>${e(t.cuenta)}</b></div>
+    <div><span>Supervisor</span><b>${e(t.supervisor || '—')}</b></div><div><span>Cargo</span><b>${e(cargo || '—')}</b></div><div><span>Cobertura</span><b>${e(t.tipo_cobertura)} ${e(t.jornada)}${t.tipo_cobertura === 'Ruta' ? ' · tienda ' + (idx + 1) + ' de ' + total : ''}</b></div></div>
+  ${lic}
+  <div class="g">
+    <div>${alto}<div class="models"><div class="k">Cuentan en Alto</div>${lista(3)}</div></div>
+    <div>${medio}<div class="models"><div class="k">Cuentan en Medio</div>${lista(2)}</div></div>
+    <div><div class="k">Volumen de telefonía</div><div class="num">${tot}<small>u</small></div><div class="money"><small>Base ${b} + Medio ${m} + Alto ${a} · no paga, abre el pool</small></div>
+      <div class="gate"><span>Gate · ${carP(gatePct)} del volumen</span><b>${gate} u</b></div><div class="hint">Con Medio y Alto completos, ${baseMin} unidades de Base abren el pool.</div>
+      <div class="models"><div class="k">Cuentan solo en volumen</div>${lista(1)}</div></div>
+  </div>
+  <div class="poolnote">Pool nominal ${e(cargo || '')} <b>${fCLP(pool)}</b> al 100% de ambos tramos · tope <b>${fCLP(pool * techo)}</b> al ${carP(techo)} · bajo ${carP(piso)} de un tramo, ese tramo paga $0.</div>
+  <div class="direct"><div><div class="k">Plata directa</div><div class="lead">Se paga por unidad, sin meta y sin tope, aunque no se abra el pool.</div></div>
+    <div class="grid"><div class="tarifa"><div class="cap">Super Premium · cada unidad suma además al tramo Alto</div>${spList.length ? spList.map(x => `<div class="row"><span>${e(x.m)}</span><b>${fCLP(x.pago)}</b></div>`).join('') : '<div class="row sm"><span class="hint">Sin Super Premium en esta tienda.</span></div>'}</div>${motoBox}</div></div>
+  <div class="no">${noMide.length ? `<b>No cuentan:</b> ${e(noMide.join(', '))}. ` : ''}${noExiste.length ? `<b>No existen en ${e(t.cuenta)}:</b> ${e(noExiste.join(', '))}. ` : ''}<b>No se pagan</b> las ventas masivas, las que no se gestan en la tienda.</div>
+  <div><div class="sign"><div>Firma promotor · recibí y entiendo mi meta y la estructura MotoAgentes</div><div>Supervisor</div><div>Fecha</div></div>
+    <div class="foot"><span>ENTREGA METAS ${e(S.periodo.nombre.toUpperCase())} · tienda ${idx + 1} de ${total} · hoja ${idx + 1} de ${total + 1}</span><span>Generado desde TRADE · Motorola Chile · Touch · ${fD(hoyISO())}</span></div></div>
+</section>`;
+}
+function carHoja2(D, nPag){
+  const e = esc, V = D.variable || {}, gatePct = N(V.gate) ?? 0.7, techo = N(V.techo) ?? 1.2, piso = N(V.piso) ?? 0.75, r90 = N(V.regla90) ?? 0.9;
+  const orden = ['Captador VIP', 'Captador Full A', 'Captador Full B', 'Captador Full C', 'Captador Part 30', 'Captador Part 20'];
+  const poolRows = orden.filter(c => D.pool[c] != null).map(c => { const p = N(D.pool[c]); return `<tr><td>${e(c)}</td><td class="n">${fCLP(p/2)}</td><td class="n">${fCLP(p/2)}</td><td class="n">${fCLP(p)}</td><td class="n">${fCLP(p*techo)}</td></tr>`; }).join('');
+  const mt = D.motothings_todos || [], half = Math.ceil(mt.length / 2);
+  const mtRows = Array.from({length: half}, (_, i) => { const a = mt[i], b2 = mt[i + half]; return `<tr><td>${e(a.a)}</td><td class="n">${fCLP(a.pago)}</td><td>${b2 ? e(b2.a) : ''}</td><td class="n">${b2 ? fCLP(b2.pago) : ''}</td></tr>`; }).join('');
+  const poolA = N(D.pool['Captador Full A']) || 400000;
+  return `<section class="page">
+  <div class="hdr"><div class="brand">Cómo funciona el variable <small>MotoAgentes · desde Noviembre 2026</small></div><div class="pgnum">Hoja explicativa · igual para todos</div></div>
+  <div class="formula"><span>Gate</span><span class="op">×</span><span>(Pool Medio + Pool Alto)</span><span class="op">+</span><span class="d">Super Premium</span><span class="op">+</span><span class="d">Motothings</span></div>
+  <div class="steps">
+    <div class="step"><div class="k">1 · La llave</div><h3>Gate de volumen</h3><p>Hay que vender al menos el <b>${carP(gatePct)}</b> de la meta de volumen de telefonía (Base + Medio + Alto, todo modelo que cuenta). Con eso se abre el pool. Si no se llega, el pool paga $0; Super Premium y Motothings se pagan igual.</p></div>
+    <div class="step"><div class="k">2 · El pool</div><h3>Medio y Alto, mitad y mitad</h3><p>El pool nominal se divide <b>50% Medio</b> y <b>50% Alto</b>, cada uno con su meta en unidades. Cada tramo paga por su propio cumplimiento; uno no compensa al otro. La Base no paga: solo ayuda a abrir la llave. Si la tienda no tiene meta de Alto, el pool completo va a Medio.</p></div>
+    <div class="step"><div class="k">3 · Plata directa</div><h3>Super Premium y Motothings</h3><p>Fuera del pool, sin Gate, sin techo. Cada Super Premium paga el monto indicado en la hoja 1 y cuenta además en el tramo Alto. Cada accesorio Motothings paga el monto de la tabla.</p></div>
+  </div>
+  <div class="two"><div>
+      <h2>Cuánto paga cada tramo</h2><table><tr><th>Cumplimiento del tramo</th><th>Pago de esa mitad del pool</th></tr><tr><td>Bajo ${carP(piso)}</td><td>$0</td></tr><tr><td>${carP(piso)} a 100%</td><td>Proporcional: al 80% se cobra el 80%</td></tr><tr><td>100% a ${carP(techo)}</td><td>Proporcional, sujeto a la regla del ${carP(r90)}</td></tr><tr><td>Sobre ${carP(techo)}</td><td>Topado en ${carP(techo)}</td></tr></table>
+      <h2 style="margin-top:16px">Regla del ${carP(r90)}</h2><ul class="rules"><li><b>Alto</b> paga su sobrecumplimiento siempre, hasta ${carP(techo)}, aunque Medio no llegue.</li><li><b>Medio</b> paga sobre 100% solo si Alto llegó al menos a ${carP(r90)}. Si no, queda en 100%.</li><li>La gama alta siempre conviene: empujarla aunque el tramo Alto ya esté cumplido.</li></ul>
+      <h2 style="margin-top:16px">Pool nominal por cargo</h2><table><tr><th>Cargo</th><th class="n">Medio</th><th class="n">Alto</th><th class="n">Pool 100%</th><th class="n">Tope ${carP(techo)}</th></tr>${poolRows}</table>
+    </div><div>
+      <h2>Ejemplo · Captador Full A</h2><div style="font-size:12px"><b style="font-family:var(--display);display:block;margin-bottom:4px">Pool ${fCLP(poolA)} · meta de volumen 200 u · Medio 80 · Alto 40</b>
+      <table><tr><th>Paso</th><th>Resultado</th><th class="n">Paga</th></tr><tr><td>Gate</td><td>150 de 200 = 75%</td><td class="n">pool abierto</td></tr><tr><td>Medio</td><td>64 de 80 = 80%</td><td class="n">${fCLP(poolA/2*0.8)}</td></tr><tr><td>Alto</td><td>46 de 40 = 115%</td><td class="n">${fCLP(poolA/2*1.15)}</td></tr><tr><td>Super Premium</td><td>3 Signature + 1 Fold</td><td class="n">$100.000</td></tr><tr><td>Motothings</td><td>6 Buds Bass + 2 Watch</td><td class="n">$21.000</td></tr><tr><td colspan="2"><b>Total del mes</b></td><td class="n"><b>${fCLP(poolA/2*0.8 + poolA/2*1.15 + 121000)}</b></td></tr></table>
+      <p style="margin:6px 0 0;color:var(--muted)">Con 130 unidades (65% del volumen) el pool paga $0 y el total sería $121.000.</p></div>
+      <h2 style="margin-top:16px">Motothings · tabla completa</h2><table><tr><th>Accesorio</th><th class="n">Pago</th><th>Accesorio</th><th class="n">Pago</th></tr>${mtRows}</table>
+  </div></div>
+  <div><h2>Reglas que conviene tener claras</h2><ul class="rules"><li><b>Masivos no pagan.</b> Masivo es una venta que no se gesta en la tienda, aunque se retire o facture ahí.</li><li><b>Qué modelo cuenta en qué tramo se define mes a mes</b> y viene en la hoja 1. Lo que no está ahí no cuenta.</li><li><b>La venta diaria en MotoTalk es el avance;</b> el pago se calcula al cierre con la venta oficial de la cadena.</li><li>Si el promotor cubre dos tiendas, cada una tiene su meta y su hoja 1. <b>El ciclo son semanas completas, lunes a domingo;</b> los feriados dentro del ciclo se miden igual.</li></ul></div>
+  <div class="foot"><span>MotoAgentes · estructura vigente desde Noviembre 2026 · hoja ${nPag} de ${nPag}</span><span>Motorola Chile · Touch</span></div>
+</section>`;
+}
+function carHTML(p, D){
+  const ts = p.tiendas || [];
+  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(carArchivo(p, D))}</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Sans+3:wght@400;600;700&display=swap"><style>${carCss()}</style></head><body>${ts.map((t, i) => carHoja1(p, t, i, ts.length, D)).join('')}${carHoja2(D, ts.length + 1)}</body></html>`;
+}
+function viewCartas(){
+  const C = S.car;
+  if (!C.loaded && !C.loading && !C.error) { setTimeout(loadCartas, 0); return '<div class="empty">Cargando datos de cartas…</div>'; }
+  if (C.loading && !C.loaded) return '<div class="empty">Cargando datos de cartas…</div>';
+  if (C.error && !C.loaded) return `<div class="banner bad"><p>${esc(C.error)}</p><button id="car-retry">Reintentar</button></div>`;
+  const D = C.data, ps = D.personas || [], cuentas = [...new Set(ps.flatMap(p => (p.tiendas||[]).map(t => t.cuenta)))].sort();
+  const filas = ps.filter(p => !C.cuenta || (p.tiendas||[]).some(t => t.cuenta === C.cuenta));
+  const est = Object.fromEntries(ps.map(p => [p.persona_id, carEstado(p, D)]));
+  const cnt = (k) => ps.filter(p => est[p.persona_id].k === k).length;
+  const nSel = filas.filter(p => C.sel[p.persona_id]).length, ro = RO();
+  const rows = filas.map(p => { const s = est[p.persona_id], ok = !['sin_tienda','sin_meta','sin_cargo'].includes(s.k);
+    return `<tr class="${s.k === 'desactualizada' ? 'changed' : s.k === 'vigente' ? '' : 'dim'}"><td><input type="checkbox" data-car-sel="${p.persona_id}" ${C.sel[p.persona_id] ? 'checked' : ''} ${ok ? '' : 'disabled'} aria-label="Seleccionar ${esc(p.nombre)}"></td>
+      <td><b>${esc(p.nombre)}</b><div class="muted" style="font-size:11.5px">${p.rut ? esc(p.rut) : '<span style="color:#8a3a1f">sin RUT</span>'}${p.ficha ? ' · ' + esc(p.ficha) : ' · <span style="color:#8a3a1f">sin ficha</span>'} · ${esc(carCargo(p) || 'sin cargo')}${p.licencia ? ' · <span style="color:#8a6d1f">licencia</span>' : ''}</div></td>
+      <td>${(p.tiendas||[]).map(t => `${esc(t.cuenta)} · ${esc(t.nombre)} <span class="muted">${esc(t.tipo_cobertura)}${N(t.tot) != null ? ' · ' + fN(t.b) + '/' + fN(t.mm) + '/' + fN(t.a) : ' · sin meta'}</span>`).join('<br>')}</td>
+      <td><span class="pill ${s.k === 'vigente' ? 'ok' : s.k === 'desactualizada' ? 'warn' : s.k === 'sin_carta' ? '' : 'bad'}">${esc(s.lbl)}</span>${p.ultima_carta ? `<div class="muted" style="font-size:11px">${fD(p.ultima_carta.emitida_en)}</div>` : ''}</td>
+      <td><button class="link" data-car-prev="${p.persona_id}">Ver</button>${ok && !ro ? ` · <button class="link" data-car-one="${p.persona_id}">PDF</button>` : ''}</td></tr>`; }).join('');
+  return `<section class="panel"><div class="panel-head"><h2>Cartas de meta · ${esc(perLbl(S.periodo))}</h2>
+      <div class="ctrl"><label class="lbl" for="car-cuenta">Cuenta</label><select id="car-cuenta"><option value="">Todas</option>${cuentas.map(c => `<option ${C.cuenta === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>
+    <div class="statgrid"><div class="stat"><b>${ps.length}</b><span>promotores con tienda al ${fD(D.periodo.fecha_ref)}</span></div><div class="stat"><b>${cnt('vigente')}</b><span>carta vigente</span></div><div class="stat"><b>${cnt('desactualizada')}</b><span>desactualizadas (cambió meta, cobertura o portafolio)</span></div><div class="stat"><b>${cnt('sin_carta')}</b><span>sin carta</span></div><div class="stat"><b>${cnt('sin_meta') + cnt('sin_cargo') + cnt('sin_tienda')}</b><span>no se pueden emitir (sin meta o sin cargo)</span></div></div>
+    <p class="hint">Cada carta lleva una hoja por tienda (meta por tramo, modelos que cuentan según portafolio nacional → cuenta → tienda, Super Premium y Motothings solo en operadores) más la hoja explicativa. El PDF se arma en el navegador y se descarga en un zip con carpeta por cuenta; el nombre es <code>ENTREGA METAS ${esc(S.periodo.nombre.toUpperCase())}-RUT-Ficha.pdf</code>. Cada emisión queda registrada en TRADE con su contenido.</p>
+    ${ro ? '' : `<div class="addrow" style="margin:8px 0;gap:8px;flex-wrap:wrap"><button id="car-sel-des">Seleccionar desactualizadas y sin carta</button><button id="car-sel-all">Seleccionar visibles</button><button id="car-sel-none">Limpiar</button><span class="grow"></span><button id="car-gen" class="primary" ${nSel && !C.busy ? '' : 'disabled'}>${C.busy ? 'Generando…' : `Generar ${nSel} carta${nSel === 1 ? '' : 's'} (zip)`}</button></div><div id="car-prog" class="muted" style="font-size:12px"></div>`}
+    <div class="tbl tall"><table><thead><tr><th></th><th>Promotor</th><th>Tiendas y meta B/M/A</th><th>Carta</th><th></th></tr></thead><tbody>${rows || '<tr><td colspan="5" class="empty">Sin promotores.</td></tr>'}</tbody></table></div>
+  </section>`;
+}
+function carPreview(pid){
+  const D = S.car.data, p = (D.personas || []).find(x => String(x.persona_id) === String(pid)); if (!p) return;
+  const root = $('#modal-root');
+  root.innerHTML = `<div class="overlay" role="dialog" aria-modal="true"><div class="modal" style="max-width:900px;width:96vw;height:92vh;display:grid;grid-template-rows:auto 1fr auto;gap:8px"><h3 style="margin:0">${esc(p.nombre)} · ${esc(carArchivo(p, D))}</h3><iframe id="car-frame" style="width:100%;height:100%;border:1px solid var(--line,#ddd);background:#fff"></iframe><div class="actions"><button id="m-cancel">Cerrar</button></div></div></div>`;
+  $('#car-frame').srcdoc = carHTML(p, D); $('#m-cancel').onclick = () => { root.innerHTML = ''; };
+}
+async function carLib(){
+  const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); });
+  await load('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
+  await load('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
+}
+async function carPdfBlob(p, D){
+  // Renderiza la carta en un iframe oculto (con sus fuentes) y la convierte a PDF A4, una página por .page
+  const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:820px;height:1200px;border:0;opacity:0'; document.body.appendChild(fr);
+  try {
+    fr.srcdoc = carHTML(p, D);
+    await new Promise(ok => { fr.onload = ok; });
+    try { await fr.contentDocument.fonts.ready; } catch(e) {}
+    await new Promise(ok => setTimeout(ok, 150));
+    const body = fr.contentDocument.body;
+    const pdf = await html2pdf().set({margin: 0, filename: carArchivo(p, D), image: {type: 'jpeg', quality: 0.92}, html2canvas: {scale: 2, useCORS: true, windowWidth: 820, scrollY: 0}, jsPDF: {unit: 'px', format: [794, 1123], orientation: 'portrait', hotfixes: ['px_scaling']}, pagebreak: {mode: ['css'], after: '.page'}}).from(body).toPdf().output('blob');
+    return pdf;
+  } finally { fr.remove(); }
+}
+async function carGenerar(ids){
+  const C = S.car, D = C.data; if (!ids.length || C.busy) return;
+  C.busy = true; renderMain();
+  const prog = (t) => { const el = $('#car-prog'); if (el) el.textContent = t; };
+  try {
+    await carLib();
+    const zip = new JSZip(), idx = [], errs = [];
+    for (let i = 0; i < ids.length; i++) {
+      const p = D.personas.find(x => String(x.persona_id) === String(ids[i])); if (!p) continue;
+      prog(`Generando ${i + 1} de ${ids.length}: ${p.nombre}…`);
+      try {
+        const blob = await carPdfBlob(p, D), nombre = carArchivo(p, D), carpetas = [...new Set((p.tiendas||[]).map(t => t.cuenta))];
+        for (const c of carpetas) zip.file(`${c}/${nombre}`, blob);
+        const huella = carHuella(p, D);
+        const id = await rpc('carta_registrar', {p_anio: S.periodo.anio, p_periodo: S.periodo.nombre, p_persona_id: p.persona_id, p_archivo: nombre, p_huella: huella, p_tiendas: (p.tiendas||[]).map(t => t.tienda_id), p_tipo: 'inicial', p_datos: {cargo: carCargo(p), tiendas: (p.tiendas||[]).map(t => ({id_local: t.id_local, b: t.b, m: t.mm, a: t.a, modelos: (t.modelos||[]).filter(m => m.estado === 'Mide').map(m => m.m)}))}, p_motivo: 'Carta emitida desde la app'});
+        p.ultima_carta = {id, emitida_en: new Date().toISOString(), huella, archivo: nombre, tipo: 'inicial'};
+        idx.push({persona: p.nombre, rut: p.rut || '', ficha: p.ficha || '', archivo: nombre, carpetas: carpetas.join(' / '), tiendas: (p.tiendas||[]).map(t => `${t.cuenta} ${t.nombre}`).join(' + ')});
+      } catch (e) { errs.push(`${p.nombre}: ${errMsg(e)}`); }
+    }
+    zip.file('indice.csv', '﻿' + ['Promotor;RUT;Ficha;Archivo;Carpetas;Tiendas', ...idx.map(r => [r.persona, r.rut, r.ficha, r.archivo, r.carpetas, r.tiendas].map(v => String(v).replace(/;/g, ',')).join(';'))].join('\n'));
+    prog('Comprimiendo…');
+    const out = await zip.generateAsync({type: 'blob'});
+    const a = document.createElement('a'); a.href = URL.createObjectURL(out); a.download = `Cartas_Meta_${S.periodo.nombre}_${S.periodo.anio}_${new Date().toISOString().slice(0,10)}.zip`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+    toast(`${idx.length} carta${idx.length === 1 ? '' : 's'} generada${idx.length === 1 ? '' : 's'}${errs.length ? ` · ${errs.length} con error` : ''}`);
+    if (errs.length) openModal({title: 'Cartas con error', items: errs, confirmLbl: 'Cerrar', onConfirm: async () => {}});
+    C.sel = {};
+  } catch (e) { toast('No se pudo generar: ' + errMsg(e)); }
+  finally { C.busy = false; renderMain(); }
+}
+function bindCartas(){
+  const on = (sel, ev, fn) => document.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn));
+  const C = S.car, D = C.data;
+  const r = $('#car-retry'); if (r) r.onclick = () => { C.error = null; loadCartas(); };
+  const cu = $('#car-cuenta'); if (cu) cu.onchange = (e) => { C.cuenta = e.target.value; renderMain(); };
+  on('[data-car-sel]', 'change', (e) => { C.sel[e.target.dataset.carSel] = e.target.checked; renderMainKeep(); });
+  on('[data-car-prev]', 'click', (e) => carPreview(e.target.dataset.carPrev));
+  on('[data-car-one]', 'click', (e) => carGenerar([e.target.dataset.carOne]));
+  const vis = () => (D.personas || []).filter(p => !C.cuenta || (p.tiendas||[]).some(t => t.cuenta === C.cuenta));
+  const b1 = $('#car-sel-des'); if (b1) b1.onclick = () => { C.sel = {}; for (const p of vis()) { const s = carEstado(p, D).k; if (s === 'desactualizada' || s === 'sin_carta') C.sel[p.persona_id] = true; } renderMain(); };
+  const b2 = $('#car-sel-all'); if (b2) b2.onclick = () => { C.sel = {}; for (const p of vis()) if (!['sin_tienda','sin_meta','sin_cargo'].includes(carEstado(p, D).k)) C.sel[p.persona_id] = true; renderMain(); };
+  const b3 = $('#car-sel-none'); if (b3) b3.onclick = () => { C.sel = {}; renderMain(); };
+  const g = $('#car-gen'); if (g) g.onclick = () => carGenerar(Object.keys(C.sel).filter(k => C.sel[k]));
+}
+
 // ---------- acciones ----------
 function actCrearParams(desde){
   const A = {p_anio: S.periodo.anio, p_periodo: S.periodo.nombre};
@@ -1196,7 +1425,7 @@ function renderMain(){
   if (S.loadError) top += `<div class="banner bad"><p>${esc(S.loadError)}</p></div>`;
   if (!S.base.params && curTab() !== 'maestros') { m.innerHTML = top + `<section class="panel"><h2>${esc(perLbl(S.periodo))} todavía no tiene supuestos</h2><p class="hint">Cada período guarda sus propios supuestos: portafolio, reglas de la meta, variable y Motothings. Lo normal es partir del período anterior y editar lo que cambie.</p><div class="ctrl">${S.prev ? `<button class="primary" id="b-copiar">Copiar de ${esc(perLbl(S.prev))}</button>` : ''}${RO() ? '' : '<button id="b-crear">Crear con valores por defecto</button>'}</div></section>`; const bc = $('#b-copiar'); if (bc) bc.onclick = () => actCrearParams(S.prev); const bcr = $('#b-crear'); if (bcr) bcr.onclick = () => actCrearParams(null); return; }
   const t = curTab();
-  m.innerHTML = top + ({portafolio: viewPortafolio, meta: viewMeta, variable: viewVariable, metas: viewMetas, cobertura: viewCobertura, maestros: viewMaestros, checklist: viewCheck, bitacora: viewLog}[t])();
+  m.innerHTML = top + ({portafolio: viewPortafolio, meta: viewMeta, variable: viewVariable, metas: viewMetas, cobertura: viewCobertura, cartas: viewCartas, maestros: viewMaestros, checklist: viewCheck, bitacora: viewLog}[t])();
   bind(t);
 }
 const prevLbl = () => S.prev ? perLbl(S.prev) : null;
@@ -1622,6 +1851,7 @@ function readFld(el, kind){ return kind === 'pct' ? fromPctInput(el.value) : kin
 function bind(tab){
   const on = (sel, ev, fn) => document.querySelectorAll(sel).forEach(el => el.addEventListener(ev, fn));
   if (tab === 'maestros') { if (S.ma.data || ['personas', 'productos'].includes(S.ma.sub)) bindMaestros(); return; }
+  if (tab === 'cartas') { if (S.car.loaded) bindCartas(); return; }
   if (tab === 'portafolio') {
     on('[data-goto-prod]', 'click', (e) => { e.preventDefault(); S.ma.sub = 'productos'; location.hash = '#maestros'; renderTabs(); renderMain(); });
     const ft = $('#f-tramo'); if (ft) ft.onchange = (e) => { S.tramoFiltro = e.target.value; renderMain(); };
@@ -1695,7 +1925,7 @@ function bind(tab){
   if (tab === 'checklist') { const br = $('#b-recheck'); if (br) br.onclick = async () => { S.busy = true; renderHeader(); await loadCheck(); S.busy = false; render(); }; }
 }
 $('#nl-go').addEventListener('click', nlInterpretar); $('#nl-txt').addEventListener('keydown', (e) => { if (e.key === 'Enter') nlInterpretar(); });
-$('#sel-periodo').addEventListener('change', (e) => { const [a, n] = e.target.value.split('|'); S.periodo = {anio: +a, nombre: n}; S.cob.loaded = false; S.cob.estado = null; S.cob.sel = {}; store('periodo', S.periodo); S.compPeriodo = null; S.metas = null; S.check = null; S.importPrev = null; S.importAviso = null; S.tamAviso = null; loadAll(true); });
+$('#sel-periodo').addEventListener('change', (e) => { const [a, n] = e.target.value.split('|'); S.periodo = {anio: +a, nombre: n}; S.cob.loaded = false; S.cob.estado = null; S.cob.sel = {}; S.car.loaded = false; S.car.data = null; S.car.sel = {}; store('periodo', S.periodo); S.compPeriodo = null; S.metas = null; S.check = null; S.importPrev = null; S.importAviso = null; S.tamAviso = null; loadAll(true); });
 window.addEventListener('hashchange', () => { renderTabs(); renderMain(); });
 
 function renderLogin(){
