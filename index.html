@@ -519,8 +519,9 @@ function carArchivo(p, D){
 }
 function carCss(){ return `
 :root{--fg:#13202e;--muted:#6b7886;--line:#dfe4ea;--rule:#13202e;--accent:#0b3d91;--gold:#8a6400;--gold-soft:#fbf5e4;--display:"Archivo",system-ui,Arial,sans-serif;--body:"Source Sans 3",system-ui,Arial,sans-serif}
+@page{size:794px 1123px;margin:0}@media print{.page{page-break-after:always}}
 *{box-sizing:border-box}body{margin:0;background:#fff;color:var(--fg);font-family:var(--body);font-size:13px;line-height:1.4}
-.page{width:794px;min-height:1123px;padding:34px 38px;display:grid;gap:18px;align-content:start;page-break-after:always;background:#fff}
+.page{width:794px;height:1123px;overflow:hidden;padding:28px 36px;display:grid;gap:14px;align-content:start;page-break-after:always;background:#fff}
 .page:last-child{page-break-after:auto}
 h1,h2,h3{font-family:var(--display);margin:0}
 .k{font-family:var(--display);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);font-weight:700}
@@ -531,22 +532,22 @@ h1,h2,h3{font-family:var(--display);margin:0}
 .who{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 18px}.who span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}.who b{font-size:14px}
 .lic{background:#fff4e5;border:1px solid #f0c27a;padding:8px 10px;font-size:12.5px}
 .g{display:grid;grid-template-columns:1fr 1fr 1.15fr;column-gap:28px}.g>div{min-width:0}
-.num{font-family:var(--display);font-size:44px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;margin-top:6px}.num small{font-size:14px;font-weight:600;color:var(--muted);margin-left:2px}
+.num{font-family:var(--display);font-size:40px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;margin-top:6px}.num small{font-size:14px;font-weight:600;color:var(--muted);margin-left:2px}
 .money{font-family:var(--display);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:6px}.money small{font-weight:500;color:var(--muted);font-size:12px}
 .hint{font-size:12px;color:var(--muted);margin-top:4px}
 .gate{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline;gap:8px}.gate span{font-size:12px}.gate b{font-family:var(--display);font-size:22px;font-variant-numeric:tabular-nums}
 .models{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}.models .k{color:var(--muted)}.models ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:1px;font-size:13px}.models li{display:flex;justify-content:space-between;gap:8px}.models li i{font-style:normal;color:var(--gold);font-size:12px;font-variant-numeric:tabular-nums}
 .poolnote{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}.poolnote b{color:var(--fg);font-variant-numeric:tabular-nums}
-.direct{background:var(--gold-soft);padding:14px 16px;display:grid;gap:10px}.direct .k{color:var(--gold)}.direct .lead{font-size:13px}.direct .grid{display:grid;grid-template-columns:1fr 1.1fr;gap:10px 28px}
-.tarifa{display:grid;gap:2px;align-content:start}.tarifa .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:2px 0}.tarifa .row b{font-family:var(--display);font-size:16px;font-variant-numeric:tabular-nums}.tarifa .row.sm b{font-size:13.5px}.tarifa .cap{font-size:11px;color:var(--muted);margin-bottom:2px}
+.direct{background:var(--gold-soft);padding:12px 14px;display:grid;gap:8px}.direct .k{color:var(--gold)}.direct .lead{font-size:13px}.direct .grid{display:grid;grid-template-columns:1fr 1.1fr;gap:10px 28px}
+.tarifa{display:grid;gap:2px;align-content:start}.tarifa .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:1px 0}.tarifa .row b{font-family:var(--display);font-size:16px;font-variant-numeric:tabular-nums}.tarifa .row.sm b{font-size:13.5px}.tarifa .cap{font-size:11px;color:var(--muted);margin-bottom:2px}
 .no{font-size:12px;color:var(--muted)}.no b{color:var(--fg)}
 .sign{display:flex;justify-content:space-between;gap:30px;margin-top:6px}.sign div{flex:1;min-width:180px;border-top:1px solid var(--fg);padding-top:4px;font-size:11px;color:var(--muted)}
 .foot{font-size:10.5px;color:var(--muted);display:flex;justify-content:space-between;gap:10px;border-top:1px solid var(--line);padding-top:8px}
 h2{font-family:var(--display);font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin:0 0 6px}
 .formula{font-family:var(--display);font-weight:700;font-size:17px;text-align:center;padding:14px 10px;border-top:2px solid var(--rule);border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;justify-content:center;gap:6px 12px;align-items:center}.formula .op{color:var(--muted);font-weight:500}.formula .d{color:var(--gold)}
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:24px}.step h3{font-size:14px;margin:2px 0 4px}.step p{margin:0;font-size:12.5px}
-table{width:100%;border-collapse:collapse;font-size:12.5px}th{text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);border-bottom:1px solid var(--rule);padding:4px 6px;font-weight:600}td{padding:4px 6px;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:16px 28px}.rules{font-size:12.5px;display:grid;gap:4px;margin:0;padding-left:16px}.pgnum{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.step h3{font-size:14px;margin:2px 0 4px}.step p{margin:0;font-size:12px}
+table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;font-size:10px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);border-bottom:1px solid var(--rule);padding:3px 5px;font-weight:600;white-space:nowrap}td{padding:2.5px 5px;white-space:nowrap;border-bottom:1px solid var(--line);vertical-align:top}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px 24px}.rules{font-size:12px;display:grid;gap:3px;margin:0;padding-left:16px}.pgnum{font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
 `; }
 function carHoja1(p, t, idx, total, D){
   const e = esc, b = r0(t.b) || 0, m = r0(t.mm) || 0, a = r0(t.a) || 0, tot = b + m + a, V = D.variable || {}, gatePct = N(V.gate) ?? 0.7, techo = N(V.techo) ?? 1.2, piso = N(V.piso) ?? 0.75, r90 = N(V.regla90) ?? 0.9;
@@ -555,7 +556,7 @@ function carHoja1(p, t, idx, total, D){
   const mods = t.modelos || [], mide = (tr) => mods.filter(x => x.tramo === tr && x.estado === 'Mide');
   const li = (x) => `<li>${e(x.m)}${x.sp && x.pago ? ` <i>+ ${fCLP(x.pago)}</i>` : ''}</li>`;
   const lista = (tr) => { const xs = mide(tr); return xs.length ? `<ul>${xs.map(li).join('')}</ul>` : '<ul><li style="color:var(--muted)">sin modelos vigentes</li></ul>'; };
-  const noMide = mods.filter(x => x.estado === 'No mide').map(x => x.m), noExiste = mods.filter(x => x.estado === 'No existe').map(x => x.m);
+  const noMide = mods.filter(x => x.estado === 'No mide' && x.vigencia !== 'EOL').map(x => x.m), noExiste = mods.filter(x => x.estado === 'No existe' && x.vigencia !== 'EOL').map(x => x.m);
   const sem = (D.periodo.semanas || []).map(s => `S${s.s} ${carD(s.i)}–${carD(s.f)}`).join(' · ');
   const alto = a > 0
     ? `<div class="k">Tramo Alto</div><div class="num">${a}<small>u</small></div><div class="money">${fCLP(pa)} <small>al 100% · ≈ ${fCLP(pa / a)} por unidad</small></div><div class="hint">Sobrecumplirlo paga siempre, hasta ${carP(techo)}.</div>`
@@ -564,7 +565,8 @@ function carHoja1(p, t, idx, total, D){
     ? `<div class="k">Tramo Medio</div><div class="num">${m}<small>u</small></div><div class="money">${fCLP(pm)} <small>al 100% · ≈ ${fCLP(pm / m)} por unidad</small></div><div class="hint">${a > 0 ? `Sobre 100% paga solo si Alto llega al ${carP(r90)}.` : 'Sin meta de Alto, el pool completo se paga por este tramo.'}</div>`
     : `<div class="k">Tramo Medio</div><div class="num">—</div><div class="money"><small>sin meta este ciclo</small></div><div class="hint">Revisar: tienda sin meta de Medio ni Alto.</div>`;
   const moto = (t.motothings || []);
-  const motoBox = moto.length ? `<div class="tarifa"><div class="cap">Motothings · pago por accesorio vendido</div>${moto.map(x => `<div class="row sm"><span>${e(x.a)}</span><b>${fCLP(x.pago)}</b></div>`).join('')}</div>` : `<div class="tarifa"><div class="cap">Motothings</div><div class="row sm"><span class="hint">No aplica en ${e(t.cuenta)}.</span></div></div>`;
+  const motoG = []; for (const x of moto) { const g = motoG.find(y => y.pago === x.pago); if (g) g.items.push(x.a.replace(/^Moto /, '')); else motoG.push({pago: x.pago, items: [x.a.replace(/^Moto /, '')]}); }
+  const motoBox = moto.length ? `<div class="tarifa"><div class="cap">Motothings · pago por accesorio vendido</div>${motoG.map(g => `<div class="row sm"><span>${e(g.items.join(' · '))}</span><b>${fCLP(g.pago)}</b></div>`).join('')}</div>` : `<div class="tarifa"><div class="cap">Motothings</div><div class="row sm"><span class="hint">No aplica en ${e(t.cuenta)}.</span></div></div>`;
   const spList = mods.filter(x => x.sp && x.estado === 'Mide');
   const lic = p.licencia ? `<div class="lic"><b>Licencia médica</b> ${p.licencia.abierta ? 'vigente' : 'hasta el ' + fD(p.licencia.hasta)}. La meta rige desde el retorno; el cierre prorratea según los días trabajados.</div>` : '';
   return `<section class="page">
@@ -591,7 +593,7 @@ function carHoja1(p, t, idx, total, D){
 function carHoja2(D, nPag){
   const e = esc, V = D.variable || {}, gatePct = N(V.gate) ?? 0.7, techo = N(V.techo) ?? 1.2, piso = N(V.piso) ?? 0.75, r90 = N(V.regla90) ?? 0.9;
   const orden = ['Captador VIP', 'Captador Full A', 'Captador Full B', 'Captador Full C', 'Captador Part 30', 'Captador Part 20'];
-  const poolRows = orden.filter(c => D.pool[c] != null).map(c => { const p = N(D.pool[c]); return `<tr><td>${e(c)}</td><td class="n">${fCLP(p/2)}</td><td class="n">${fCLP(p/2)}</td><td class="n">${fCLP(p)}</td><td class="n">${fCLP(p*techo)}</td></tr>`; }).join('');
+  const poolRows = orden.filter(c => D.pool[c] != null).map(c => { const p = N(D.pool[c]); return `<tr><td>${e(c.replace('Captador ', ''))}</td><td class="n">${fCLP(p/2)}</td><td class="n">${fCLP(p/2)}</td><td class="n">${fCLP(p)}</td><td class="n">${fCLP(p*techo)}</td></tr>`; }).join('');
   const mt = D.motothings_todos || [], half = Math.ceil(mt.length / 2);
   const mtRows = Array.from({length: half}, (_, i) => { const a = mt[i], b2 = mt[i + half]; return `<tr><td>${e(a.a)}</td><td class="n">${fCLP(a.pago)}</td><td>${b2 ? e(b2.a) : ''}</td><td class="n">${b2 ? fCLP(b2.pago) : ''}</td></tr>`; }).join('');
   const poolA = N(D.pool['Captador Full A']) || 400000;
@@ -648,8 +650,8 @@ function viewCartas(){
 function carPreview(pid){
   const D = S.car.data, p = (D.personas || []).find(x => String(x.persona_id) === String(pid)); if (!p) return;
   const root = $('#modal-root');
-  root.innerHTML = `<div class="overlay" role="dialog" aria-modal="true"><div class="modal" style="max-width:900px;width:96vw;height:92vh;display:grid;grid-template-rows:auto 1fr auto;gap:8px"><h3 style="margin:0">${esc(p.nombre)} · ${esc(carArchivo(p, D))}</h3><iframe id="car-frame" style="width:100%;height:100%;border:1px solid var(--line,#ddd);background:#fff"></iframe><div class="actions"><button id="m-cancel">Cerrar</button></div></div></div>`;
-  $('#car-frame').srcdoc = carHTML(p, D); $('#m-cancel').onclick = () => { root.innerHTML = ''; };
+  root.innerHTML = `<div class="overlay" role="dialog" aria-modal="true"><div class="modal" style="max-width:900px;width:96vw;height:92vh;display:grid;grid-template-rows:auto 1fr auto;gap:8px"><h3 style="margin:0">${esc(p.nombre)} · ${esc(carArchivo(p, D))}</h3><iframe id="car-frame" style="width:100%;height:100%;border:1px solid var(--line,#ddd);background:#fff"></iframe><div class="actions"><button id="car-print">Imprimir / guardar PDF desde el navegador</button><button id="m-cancel" class="primary">Cerrar</button></div></div></div>`;
+  $('#car-frame').srcdoc = carHTML(p, D); $('#m-cancel').onclick = () => { root.innerHTML = ''; }; $('#car-print').onclick = () => { try { $('#car-frame').contentWindow.print(); } catch(e) { toast('No se pudo abrir la impresión'); } };
 }
 async function carLib(){
   const load = (src) => new Promise((ok, ko) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => ko(new Error('No se pudo cargar ' + src)); document.head.appendChild(s); });
