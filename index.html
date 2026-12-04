@@ -531,12 +531,12 @@ h1,h2,h3{font-family:var(--display);margin:0}
 .ciclo{text-align:right;font-size:12px;color:var(--muted)}.ciclo b{display:block;color:var(--fg);font-family:var(--display);font-size:15px}
 .who{display:grid;grid-template-columns:repeat(3,1fr);gap:8px 18px}.who span{display:block;font-size:10.5px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}.who b{font-size:14px}
 .lic{background:#fff4e5;border:1px solid #f0c27a;padding:8px 10px;font-size:12.5px}
-.g{display:grid;grid-template-columns:1fr 1fr 1.15fr;column-gap:28px}.g>div{min-width:0}
+.g{display:grid;grid-template-columns:1fr 1fr 1.15fr;column-gap:12px}.g>div{min-width:0;padding:12px 14px 12px;border-radius:6px;border-top:4px solid}.g .alto{background:#eef3fb;border-top-color:#0b3d91}.g .medio{background:#eaf6ef;border-top-color:#1f7a4d}.g .vol{background:#f4f4f1;border-top-color:#6b7886}.g .alto .k{color:#0b3d91}.g .medio .k{color:#1f7a4d}.g .vol .k{color:#4b5663}
 .num{font-family:var(--display);font-size:40px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;margin-top:6px}.num small{font-size:14px;font-weight:600;color:var(--muted);margin-left:2px}
 .money{font-family:var(--display);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:6px}.money small{font-weight:500;color:var(--muted);font-size:12px}
 .hint{font-size:12px;color:var(--muted);margin-top:4px}
-.gate{margin-top:8px;padding-top:8px;border-top:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline;gap:8px}.gate span{font-size:12px}.gate b{font-family:var(--display);font-size:22px;font-variant-numeric:tabular-nums}
-.models{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}.models .k{color:var(--muted)}.models ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:1px;font-size:13px}.models li{display:flex;justify-content:space-between;gap:8px}.models li i{font-style:normal;color:var(--gold);font-size:12px;font-variant-numeric:tabular-nums}
+.gate{margin-top:8px;padding-top:8px;border-top:1px solid rgba(0,0,0,.12);display:flex;justify-content:space-between;align-items:baseline;gap:8px}.gate span{font-size:12px}.gate b{font-family:var(--display);font-size:22px;font-variant-numeric:tabular-nums}
+.models{margin-top:12px;padding-top:8px;border-top:1px solid rgba(0,0,0,.12)}.models .k{color:var(--muted)}.models ul{margin:4px 0 0;padding:0;list-style:none;display:grid;gap:1px;font-size:13px}.models li{display:flex;justify-content:space-between;gap:8px}.models li i{font-style:normal;color:var(--gold);font-size:12px;font-variant-numeric:tabular-nums}
 .poolnote{font-size:12.5px;color:var(--muted);border-top:1px solid var(--line);padding-top:8px}.poolnote b{color:var(--fg);font-variant-numeric:tabular-nums}
 .direct{background:var(--gold-soft);padding:12px 14px;display:grid;gap:8px}.direct .k{color:var(--gold)}.direct .lead{font-size:13px}.direct .grid{display:grid;grid-template-columns:1fr 1.1fr;gap:10px 28px}
 .tarifa{display:grid;gap:2px;align-content:start}.tarifa .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:1px 0}.tarifa .row b{font-family:var(--display);font-size:16px;font-variant-numeric:tabular-nums}.tarifa .row.sm b{font-size:13.5px}.tarifa .cap{font-size:11px;color:var(--muted);margin-bottom:2px}
@@ -576,9 +576,9 @@ function carHoja1(p, t, idx, total, D){
     <div><span>Supervisor</span><b>${e(t.supervisor || '—')}</b></div><div><span>Cargo</span><b>${e(cargo || '—')}</b></div><div><span>Cobertura</span><b>${e(t.tipo_cobertura)} ${e(t.jornada)}${t.tipo_cobertura === 'Ruta' ? ' · tienda ' + (idx + 1) + ' de ' + total : ''}</b></div></div>
   ${lic}
   <div class="g">
-    <div>${alto}<div class="models"><div class="k">Cuentan en Alto</div>${lista(3)}</div></div>
-    <div>${medio}<div class="models"><div class="k">Cuentan en Medio</div>${lista(2)}</div></div>
-    <div><div class="k">Volumen de telefonía</div><div class="num">${tot}<small>u</small></div><div class="money"><small>Base ${b} + Medio ${m} + Alto ${a} · no paga, abre el pool</small></div>
+    <div class="alto">${alto}<div class="models"><div class="k">Cuentan en Alto</div>${lista(3)}</div></div>
+    <div class="medio">${medio}<div class="models"><div class="k">Cuentan en Medio</div>${lista(2)}</div></div>
+    <div class="vol"><div class="k">Volumen de telefonía</div><div class="num">${tot}<small>u</small></div><div class="money"><small>Base ${b} + Medio ${m} + Alto ${a} · no paga, abre el pool</small></div>
       <div class="gate"><span>Gate · ${carP(gatePct)} del volumen</span><b>${gate} u</b></div><div class="hint">Con Medio y Alto completos, ${baseMin} unidades de Base abren el pool.</div>
       <div class="models"><div class="k">Cuentan solo en volumen</div>${lista(1)}</div></div>
   </div>
