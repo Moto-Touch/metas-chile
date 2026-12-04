@@ -245,7 +245,7 @@ function pickParams(r){ return {gate:N(r.gate_volumen_pct), peso_medio:N(r.peso_
 function pickPMeta(r){ return {semanas: r.semanas == null ? null : +r.semanas, gfk:N(r.factor_gfk), share_def:N(r.share_objetivo_default), share_sp:N(r.share_sin_promotor), share_sp_alto:N(r.share_sin_promotor_tam_alto), umbral_sp: r.umbral_tam_sin_promotor == null ? null : +r.umbral_tam_sin_promotor, piso_desempeno: !!r.piso_desempeno, evento: r.evento_nombre || '', alza_medio:N(r.alza_medio_pct), alza_medio_extra:N(r.alza_medio_extra_pct), alza_alto:N(r.alza_alto_pct), min_sig: r.min_signature_alto == null ? 0 : +r.min_signature_alto, f_fuera:N(r.factor_stock_fuera_meta), por_stock: !!r.reparto_por_stock, notas: r.notas || ''}; }
 // el nombre de mercado solo se muestra si no es el mismo nombre del modelo (ignorando mayúsculas, espacios y el prefijo 'moto'/'motorola')
 function mnDistinto(k, m){ const n = x => String(x||'').toLowerCase().replace(/^moto(rola)?\s+/, '').replace(/\s+/g, ''); return !!m && n(k) !== n(m); }
-function pickTramo(r){ return {match: r.market_name_match, tramo: +r.tramo, sp: !!r.es_super_premium, pago: N(r.pago_unidad_sp), vigencia: r.vigencia, mide: r.mide !== false, cuentas: {}}; }
+function pickTramo(r){ return {match: r.market_name_match, tramo: +r.tramo, sp: !!r.es_super_premium, pago: N(r.pago_unidad_sp), quiosco: N(r.pago_quiosco_sp), vigencia: r.vigencia, mide: r.mide !== false, cuentas: {}}; }
 function pickMoto(r){ return {precio: N(r.precio_lista), pago: N(r.pago_unidad), regla: r.regla, nota: r.nota || '', match: r.market_name_match || '', vigencia: r.vigencia || 'Vigente', mide: r.mide !== false, cuentas: {}}; }
 function pickRegla(r){ return {prod:N(r.piso_productividad_dia), tope:N(r.tope_share_piso), min_b:N(r.min_base), min_m:N(r.min_medio), min_a:N(r.min_alto), max_a:N(r.max_alto), sig:r.min_signature_sin_stock == null ? null : +r.min_signature_sin_stock, por_venta: !!r.reparto_por_venta, motivo: r.motivo || ''}; }
 const EMPTY_REGLA = () => ({prod:null, tope:null, min_b:null, min_m:null, min_a:null, max_a:null, sig:null, por_venta:false, motivo:''});
@@ -332,7 +332,7 @@ const PMETA_FIELDS = [
   ['f_fuera','Factor stock fuera de meta','num'],['por_stock','Reparto por stock de la tienda','bool'],['notas','Notas','txt'],
 ];
 function fmtField(kind, v){ if (kind==='pct') return fP(v); if (kind==='bool') return v == null ? 'pendiente' : v ? 'sí' : 'no'; if (v == null || v === '') return '—'; return String(v); }
-function descTramo(t){ const exc = Object.entries(t.cuentas || {}).map(([id, e]) => cname(id) + ': ' + e.estado); return `${TRAMO_LBL[t.tramo]}${t.sp ? ' · SP ' + fCLP(t.pago) : ''} · ${t.mide ? 'mide' : 'no mide'}${t.vigencia === 'EOL' ? ' (EOL)' : ''}${exc.length ? ' · ' + exc.join(', ') : ''}`; }
+function descTramo(t){ const exc = Object.entries(t.cuentas || {}).map(([id, e]) => cname(id) + ': ' + e.estado); return `${TRAMO_LBL[t.tramo]}${t.sp ? ' · SP ' + fCLP(t.pago) + (t.quiosco ? ' (+' + fCLP(t.quiosco) + ' quiosco)' : '') : ''} · ${t.mide ? 'mide' : 'no mide'}${t.vigencia === 'EOL' ? ' (EOL)' : ''}${exc.length ? ' · ' + exc.join(', ') : ''}`; }
 function changes(){
   if (!S.base || !S.work) return [];
   const out = [], b = S.base, w = S.work;
@@ -426,7 +426,7 @@ function nlPlan(prop){
       } else if (a.tipo === 'portafolio_modelo' || a.tipo === 'portafolio_cuenta') {
         const k = tramoKey(a.modelo); if (!k) { errs.push(`Modelo ${a.modelo} no está en el portafolio del período`); continue; }
         const x = b.tramos[k], y = clone(x); y.cuentas = y.cuentas || {};
-        if (a.tipo === 'portafolio_modelo') { if (a.tramo) y.tramo = a.tramo; if (a.sp != null) y.sp = a.sp; if (a.pago != null) y.pago = a.pago; if (a.mide != null) y.mide = a.mide; if (a.vigencia) y.vigencia = a.vigencia; if (y.sp && y.tramo !== 3) y.tramo = 3; }
+        if (a.tipo === 'portafolio_modelo') { if (a.tramo) y.tramo = a.tramo; if (a.sp != null) y.sp = a.sp; if (a.pago != null) y.pago = a.pago; if (a.quiosco != null) y.quiosco = a.quiosco; if (a.mide != null) y.mide = a.mide; if (a.vigencia) y.vigencia = a.vigencia; if (y.sp && y.tramo !== 3) y.tramo = 3; }
         else { const c = cid(a.cuenta); if (!c) { errs.push(`Cuenta ${a.cuenta} no existe`); continue; } if (a.estado === 'quitar') delete y.cuentas[String(c)]; else y.cuentas[String(c)] = {estado: a.estado, motivo: 'instrucción en lenguaje natural'}; }
         if (same(x, y)) continue;
         cambios.push({tabla:'tramo_producto_periodo', clave:k, antes:x, despues:y}); lineas.push(`${k}: ${descTramo(x)} → ${descTramo(y)}`);
@@ -502,7 +502,7 @@ async function loadCartas(){
 function carHash(s){ let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
 function carCargo(p){ return p.cargo_bono || (p.jornada === 'PT 30' ? 'Captador Part 30' : p.jornada === 'PT 20' ? 'Captador Part 20' : null); }
 function carHuella(p, D){
-  const t = (p.tiendas || []).map(x => [x.id_local, x.tipo_cobertura, x.b, x.mm, x.a, (x.modelos||[]).map(m => m.m + ':' + m.estado + ':' + (m.sp ? m.pago : '')).join(','), (x.motothings||[]).map(m => m.a + ':' + m.pago).join(','), x.supervisor]);
+  const t = (p.tiendas || []).map(x => [x.id_local, x.tipo_cobertura, x.b, x.mm, x.a, (x.modelos||[]).map(m => m.m + ':' + m.estado + ':' + (m.sp ? m.pago + '/' + (m.quiosco || '') : '')).join(','), (x.motothings||[]).map(m => m.a + ':' + m.pago).join(','), x.supervisor]);
   return carHash(JSON.stringify([p.nombre, carCargo(p), p.licencia, t, D.variable, D.pool, D.periodo.ini, D.periodo.fin]));
 }
 function carEstado(p, D){
@@ -584,7 +584,7 @@ function carHoja1(p, t, idx, total, D){
   </div>
   <div class="poolnote">Pool nominal ${e(cargo || '')} <b>${fCLP(pool)}</b> al 100% de ambos tramos · tope <b>${fCLP(pool * techo)}</b> al ${carP(techo)} · bajo ${carP(piso)} de un tramo, ese tramo paga $0.</div>
   <div class="direct"><div><div class="k">Plata directa</div><div class="lead">Se paga por unidad, sin meta y sin tope, aunque no se abra el pool.</div></div>
-    <div class="grid"><div class="tarifa"><div class="cap">Super Premium · cada unidad suma además al tramo Alto</div>${spList.length ? spList.map(x => `<div class="row"><span>${e(x.m)}</span><b>${fCLP(x.pago)}</b></div>`).join('') : '<div class="row sm"><span class="hint">Sin Super Premium en esta tienda.</span></div>'}</div>${motoBox}</div></div>
+    <div class="grid"><div class="tarifa"><div class="cap">Super Premium · cada unidad suma además al tramo Alto</div>${spList.length ? spList.map(x => `<div class="row"><span>${e(x.m)}${x.quiosco ? `<br><span class="hint">por quiosco (venta internet gestada en tienda, sin stock en sala): ${fCLP(N(x.pago) + N(x.quiosco))}</span>` : ''}</span><b>${fCLP(x.pago)}</b></div>`).join('') : '<div class="row sm"><span class="hint">Sin Super Premium en esta tienda.</span></div>'}</div>${motoBox}</div></div>
   <div class="no">${noMide.length ? `<b>No cuentan:</b> ${e(noMide.join(', '))}. ` : ''}${noExiste.length ? `<b>No existen en ${e(t.cuenta)}:</b> ${e(noExiste.join(', '))}. ` : ''}<b>No se pagan</b> las ventas masivas, las que no se gestan en la tienda.</div>
   <div><div class="sign"><div>Firma promotor · recibí y entiendo mi meta y la estructura MotoAgentes</div><div>Supervisor</div><div>Fecha</div></div>
     <div class="foot"><span>ENTREGA METAS ${e(S.periodo.nombre.toUpperCase())} · tienda ${idx + 1} de ${total} · hoja ${idx + 1} de ${total + 1}</span><span>Generado desde TRADE · Motorola Chile · Touch · ${fD(hoyISO())}</span></div></div>
@@ -1464,6 +1464,7 @@ function viewPortafolio(){
       <td>${excCell(k, y)}</td>
       <td><input type="checkbox" data-tramo="${esc(k)}" data-f="sp" aria-label="Super Premium ${esc(k)}" ${y.sp?'checked':''} ${RO()||y.tramo!==3||!y.mide?'disabled':''}></td>
       <td class="num">${y.sp ? `<input type="number" step="5000" min="0" data-tramo="${esc(k)}" data-f="pago" value="${y.pago ?? ''}" aria-label="Pago Super Premium ${esc(k)}" ${RO()?'disabled':''}>` : '<span class="muted">—</span>'}</td>
+      <td class="num">${y.sp ? `<input type="number" step="5000" min="0" data-tramo="${esc(k)}" data-f="quiosco" value="${y.quiosco ?? ''}" placeholder="0" aria-label="Adicional por quiosco ${esc(k)}" title="Adicional por unidad cuando la venta es por quiosco (internet gestada en la tienda, sin stock en sala). Se suma al pago SP." ${RO()?'disabled':''}>` : '<span class="muted">—</span>'}</td>
       <td>${m ? `${TRAMO_LBL[m.tramo]}${difM ? ' <span class="pill warn">distinto</span>' : ''}` : '<span class="pill">no está</span>'}</td>
       ${pl ? `<td class="prev">${pv ? esc(descTramo(pv)) : 'nuevo'}</td>` : ''}
       <td>${RO() ? '' : `<button class="link danger" data-del-tramo="${esc(k)}" aria-label="Quitar ${esc(k)}">Quitar</button>`}</td></tr>`;
@@ -1473,7 +1474,7 @@ function viewPortafolio(){
       <div class="ctrl"><span class="pill ok">${nMide} miden</span><span class="pill">${nNo} no miden</span>${RO() ? '' : `<button id="b-nuevo" class="primary">+ Nuevo modelo</button>`}<label class="lbl" for="f-tramo">Mostrar</label><select id="f-tramo"><option value="miden" ${S.tramoFiltro==='miden'?'selected':''}>Los que miden</option><option value="nomiden" ${S.tramoFiltro==='nomiden'?'selected':''}>Los que no miden</option><option value="todos" ${S.tramoFiltro==='todos'?'selected':''}>Todos</option></select></div></div>
     <p class="hint">Regla nacional, en orden: <b>1</b> ciclo de vida (informativo, no cambia el cálculo) → <b>2</b> si <b>mide</b> y en qué tramo: Base solo suma al Gate; Medio y Alto suman al Gate y a su tramo. Si no mide, no cuenta para nada y su stock entra al <b>ajuste por stock fuera de meta</b> → <b>3</b> si es Super Premium y cuánto paga por unidad (solo Alto). Qué modelos <b>existen</b> en cada cuenta y las excepciones a esta regla se fijan en <b>Catálogo por cuenta</b>. <b>Master</b> es la clasificación que usa el motor de TRADE para decidir con/sin Alto; no se toca desde aquí.${nDif ? ` <span class="pill warn">${nDif} con tramo distinto al master</span>` : ''}</p>
     ${RO() ? '' : addModeloForm()}
-    <div class="tbl tall"><table><thead><tr><th>Modelo</th><th><span class="step">1</span>Ciclo de vida</th><th><span class="step">2</span>Mide</th><th><span class="step">2</span>Tramo</th><th>Excepción cuenta</th><th><span class="step">3</span>Super Premium</th><th class="num">Pago SP (CLP/u)</th><th>Master</th>${pl?`<th>${esc(pl)}</th>`:''}<th></th></tr></thead><tbody>${rows || `<tr><td colspan="10" class="empty">Sin modelos.</td></tr>`}</tbody></table></div>
+    <div class="tbl tall"><table><thead><tr><th>Modelo</th><th><span class="step">1</span>Ciclo de vida</th><th><span class="step">2</span>Mide</th><th><span class="step">2</span>Tramo</th><th>Excepción cuenta</th><th><span class="step">3</span>Super Premium</th><th class="num">Pago SP (CLP/u)</th><th class="num" title="Adicional por unidad cuando la venta es por quiosco (internet gestada en la tienda, sin stock en sala)">+ Quiosco (CLP/u)</th><th>Master</th>${pl?`<th>${esc(pl)}</th>`:''}<th></th></tr></thead><tbody>${rows || `<tr><td colspan="11" class="empty">Sin modelos.</td></tr>`}</tbody></table></div>
 </section>
   ${panelStock()}
   ${panelMoto(pl)}`;
@@ -1866,7 +1867,7 @@ function bind(tab){
       else if (sug) delete t.cuentas[cid]; else t.cuentas[cid] = {estado: t.mide ? 'Mide' : 'No mide', motivo: 'existe sin stock'}; changed(); });
     on('[data-add-otro]', 'click', (e) => { const mn = e.target.dataset.addOtro; const nombre = mn.replace(/^motorola\s+|^moto\s+/i, '').replace(/\b5g\b/i, '').trim().replace(/\b\w/g, c => c.toUpperCase()); if (S.work.tramos[nombre]) { toast('Ya está en el portafolio'); return; } S.work.tramos[nombre] = {match: mn, tramo: 1, sp: false, pago: null, vigencia: 'Vigente', mide: true, cuentas: {}}; toast(`${nombre} agregado como Base; ajusta el tramo en la vista Nacional`); changed(); });
     on('[data-tramo]', 'change', (e) => { const el = e.target, t = S.work.tramos[el.dataset.tramo], f = el.dataset.f;
-      if (f === 'tramo') { t.tramo = +el.value; if (t.tramo !== 3) { t.sp = false; t.pago = null; } } else if (f === 'sp') { t.sp = el.checked; t.pago = t.sp ? (t.pago ?? 20000) : null; } else if (f === 'pago') t.pago = el.value === '' ? null : +el.value; else if (f === 'mide') { t.mide = el.checked; if (!t.mide) { t.sp = false; t.pago = null; } } else t[f] = el.value; changed(); });
+      if (f === 'tramo') { t.tramo = +el.value; if (t.tramo !== 3) { t.sp = false; t.pago = null; t.quiosco = null; } } else if (f === 'sp') { t.sp = el.checked; t.pago = t.sp ? (t.pago ?? 20000) : null; if (!t.sp) t.quiosco = null; } else if (f === 'pago') t.pago = el.value === '' ? null : +el.value; else if (f === 'quiosco') t.quiosco = el.value === '' ? null : +el.value; else if (f === 'mide') { t.mide = el.checked; if (!t.mide) { t.sp = false; t.pago = null; } } else t[f] = el.value; changed(); });
     on('[data-semana]', 'change', (e) => { const id = e.target.dataset.semana, v = +e.target.value, s = S.base.semanas[id]; if (v === s.sugerida && !s.fuente) delete S.work.semana[id]; else S.work.semana[id] = v; changed(); });
     on('[data-cell]', 'click', (e) => { const [k, cid] = e.currentTarget.dataset.cell.split('|'); const t = S.work.tramos[k]; t.cuentas = t.cuentas || {}; if (t.cuentas[cid]) delete t.cuentas[cid]; else t.cuentas[cid] = {estado: t.mide ? 'No mide' : 'Mide', motivo: ''}; changed(); });
     on('[data-exct]', 'change', (e) => { const k = e.target.dataset.exct; S.work.tramosTienda[k].estado = e.target.value; changed(); });
