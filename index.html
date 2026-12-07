@@ -658,18 +658,23 @@ async function carLib(){
   await load('https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js');
   await load('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js');
 }
+function carCssScoped(){
+  // Las reglas de la carta, acotadas a #car-render para renderizar dentro de la app sin iframe (html2canvas no captura bien iframes)
+  return carCss().split('\n').filter(l => l.trim() && !l.startsWith('@page') && !l.startsWith('@media')).map(l => l.replace(/(^|\})\s*([^{}]+)\{/g, (m, pre, sel) => pre + sel.split(',').map(x => { x = x.trim(); if (x === '*') return '#car-render *'; if (x === 'body') return '#car-render'; if (x.startsWith(':root')) return '#car-render'; return '#car-render ' + x; }).join(',') + '{')).join('\n');
+}
 async function carPdfBlob(p, D){
-  // Renderiza la carta en un iframe oculto (con sus fuentes) y la convierte a PDF A4, una página por .page
-  const fr = document.createElement('iframe'); fr.style.cssText = 'position:fixed;left:-10000px;top:0;width:820px;height:1200px;border:0;opacity:0'; document.body.appendChild(fr);
+  // Renderiza la carta dentro del documento (contenedor al inicio del body, detrás de la app) y la convierte a PDF A4, una página por .page
+  if (!document.getElementById('car-fonts')) { const l = document.createElement('link'); l.id = 'car-fonts'; l.rel = 'stylesheet'; l.href = 'https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Source+Sans+3:wght@400;600;700&display=swap'; document.head.appendChild(l); }
+  let st = document.getElementById('car-style'); if (!st) { st = document.createElement('style'); st.id = 'car-style'; st.textContent = '#car-render,#car-render *{all:revert}\n' + carCssScoped() + '\n#car-render{position:absolute;left:0;top:0;width:794px;z-index:-1;background:#fff;font-size:13px;line-height:1.4}'; document.head.appendChild(st); }
+  const root = document.createElement('div'); root.id = 'car-render'; document.body.prepend(root);
+  const ts = p.tiendas || [];
+  root.innerHTML = ts.map((t, i) => carHoja1(p, t, i, ts.length, D)).join('') + carHoja2(D, ts.length + 1);
+  const sx = window.scrollX, sy = window.scrollY; window.scrollTo(0, 0);
   try {
-    fr.srcdoc = carHTML(p, D);
-    await new Promise(ok => { fr.onload = ok; });
-    try { await fr.contentDocument.fonts.ready; } catch(e) {}
-    await new Promise(ok => setTimeout(ok, 150));
-    const body = fr.contentDocument.body;
-    const pdf = await html2pdf().set({margin: 0, filename: carArchivo(p, D), image: {type: 'jpeg', quality: 0.92}, html2canvas: {scale: 2, useCORS: true, windowWidth: 820, scrollY: 0}, jsPDF: {unit: 'px', format: [794, 1123], orientation: 'portrait', hotfixes: ['px_scaling']}, pagebreak: {mode: ['css'], after: '.page'}}).from(body).toPdf().output('blob');
-    return pdf;
-  } finally { fr.remove(); }
+    try { await document.fonts.ready; } catch(e) {}
+    await new Promise(ok => setTimeout(ok, 120));
+    return await html2pdf().set({margin: 0, filename: carArchivo(p, D), image: {type: 'jpeg', quality: 0.93}, html2canvas: {scale: 2, useCORS: true, logging: false, width: 794, windowWidth: 794, scrollX: 0, scrollY: 0, x: 0, y: 0}, jsPDF: {unit: 'px', format: [794, 1123], orientation: 'portrait', hotfixes: ['px_scaling']}, pagebreak: {mode: ['css'], after: '.page'}}).from(root).toPdf().output('blob');
+  } finally { root.remove(); window.scrollTo(sx, sy); }
 }
 async function carGenerar(ids){
   const C = S.car, D = C.data; if (!ids.length || C.busy) return;
