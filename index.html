@@ -1961,6 +1961,7 @@ async function boot(){
   sb.auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT' && S.mode !== 'login') { S.yo = null; S.mode = 'login'; render(); } });
 }
 boot();
+window.__mc = { get S(){ return S; }, loadCartas, carLib, carPdfBlob, carHoja1, carHoja2, carCssScoped, carArchivo, renderMain };
 })();
 </script>
 </body></html>
